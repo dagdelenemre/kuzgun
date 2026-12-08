@@ -4,7 +4,7 @@ Hafif, ultra özelleştirilebilir, geliştirici ve siber güvenlik odaklı bir W
 Tauri 2 (Rust) ve sistemdeki WebView2 motoruyla çalışır. Tasarım kararları ve yol haritası: [docs/KARARLAR.md](docs/KARARLAR.md).
 
 ## Çalıştırma
-Gereksinimler: Rust, Node 22+, pnpm, WebView2 Runtime (Windows 11'de hazır gelir).
+Gereksinimler: Rust 1.92+ (Tor istemcisi Arti için), Node 22+, pnpm, WebView2 Runtime (Windows 11'de hazır gelir).
 
 ```powershell
 pnpm install
@@ -25,6 +25,30 @@ pnpm tauri build    # kurulum dosyası (NSIS)
 - Yeni sekme sayfası kabukta çizilir, hiçbir web süreci açmaz
 - `config.toml` + CSS temaları, kaydedince anında uygulanır; TR/EN arayüz
 - Mica/Acrylic pencere arka planı, oturumun geri yüklenmesi
+
+## Ağ ve gizlilik (2. aşama)
+Her çalışma alanının trafiği tarayıcının içindeki yerel bir SOCKS5 yönlendiricisinden geçer. Mod alan başına seçilir
+(kenar çubuğunun altındaki ağ rozeti ya da `Ctrl+K` → "Ağ: …"). Değişiklik anında uygulanır, açık bağlantılar kesilip
+yeni yoldan yeniden kurulur. Seçilen yol çalışmazsa bağlantı **başarısız olur**, asla sessizce doğrudan bağlantıya düşmez.
+
+| Mod | Ne yapar |
+|---|---|
+| Doğrudan | Normal bağlantı; DNS şifreli (DoH), ISS'nin DNS'i kullanılmaz |
+| Anti-DPI | TLS ClientHello alan adının ortasından iki TLS kaydına ve iki TCP segmentine bölünür (SNI tabanlı engellemeyi aşar) |
+| Tor | Gömülü Arti istemcisi; .onion siteleri açılır; alanlar ayrı devre kullanır; `Ctrl+Shift+U` yeni kimlik |
+| WireGuard | `network.wireguard_config` içindeki .conf ile kullanıcı alanında tünel; DNS de tünelden |
+| Proxy | `network.upstream_proxy` (ör. Burp: `http://127.0.0.1:8080`, veya `socks5://…`) |
+
+Diğer korumalar:
+- **Reklam/izleyici engelleme:** Brave'in adblock-rust motoru + EasyList, EasyPrivacy, uBlock listeleri. Adres çubuğundaki kalkan engellenen istek sayısını gösterir; tıklayınca o sitede kapatır/açar.
+- **WebRTC sızıntısı:** proxy dışı UDP kapalı; yerel DNS tamamen kapalı (tüm adlar proxy'de çözülür).
+- **Parmak izi:** Canvas / WebGL / ses okumalarına site+oturum başına sabit gürültü; WebGL ekran kartı adı genel bir adla değiştirilir.
+- **İzleyici önleme:** WebView2'nin "katı" (strict) izleme önleme düzeyi.
+- **Yerel veri şifreleme:** geçmiş, yer imleri ve oturum diskte DPAPI ile şifreli (`kuzgun.db.enc`, `session.json.enc`).
+- **Geçici alanlar:** `Ctrl+K` → "Bu alanı geçici yap": geçmiş tutulmaz, sekmeler hatırlanmaz, çerez ve önbellek her açılışta silinir.
+
+**Dürüst sınırlar:** Tor modu IP adresini gizler ama Tor Browser'ın anonimliğini sağlamaz (Chromium parmak izi tek tipleştirilemez).
+Yerel SOCKS portları yalnızca 127.0.0.1'e açıktır, ama aynı bilgisayardaki başka bir program da bunlara bağlanabilir.
 
 ## Güvenlik notları
 - Sekmeler Tauri webview'i değil, ham WebView2 kontrolcüleri. Web sayfalarına hiçbir Tauri betiği enjekte edilmez ve sayfalar Rust komutlarını çağıramaz.

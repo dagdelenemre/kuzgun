@@ -1,11 +1,21 @@
 //! Geçmiş ve yer imleri (SQLite) + Brave'den içe aktarma.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-pub struct Store(pub Mutex<Connection>);
+/// Geçmiş ve yer imleri deposu.
+/// Şifreleme açıkken veritabanı yalnızca bellekte durur; diske DPAPI ile şifrelenmiş kopyası yazılır
+/// (`kuzgun.db.enc`). Diskte hiçbir zaman düz metin veritabanı bulunmaz.
+pub struct Store {
+    conn: Mutex<Connection>,
+    enc_path: Option<PathBuf>,
+    dirty: AtomicBool,
+    /// Şifresiz eski dosya: ilk başarılı şifreli kayıttan sonra silinir.
+    cleanup: Mutex<Option<PathBuf>>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,10 +73,14 @@ fn like_pattern(q: &str) -> String {
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+    init_schema(&conn)?;
+    Ok(conn)
+}
+
+fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
-        "PRAGMA journal_mode=WAL;
-         PRAGMA synchronous=NORMAL;
-         PRAGMA foreign_keys=ON;
+        "PRAGMA foreign_keys=ON;
          CREATE TABLE IF NOT EXISTS history(
             id INTEGER PRIMARY KEY,
             url TEXT NOT NULL UNIQUE,
@@ -83,17 +97,97 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
             created INTEGER NOT NULL
          );
          CREATE UNIQUE INDEX IF NOT EXISTS bookmarks_url ON bookmarks(url, folder);",
-    )?;
+    )
+}
+
+fn load_into_memory(bytes: &[u8]) -> Result<Connection, String> {
+    let mut conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    conn.deserialize_read_exact(MAIN_DB, bytes, bytes.len(), false).map_err(|e| e.to_string())?;
     Ok(conn)
+}
+
+/// Depoyu açar. `encrypt` açıkken eski düz metin veritabanını şifreliye taşır (ya da tersi).
+pub fn open_store(dir: &Path, encrypt: bool) -> Result<Store, String> {
+    let plain = dir.join("kuzgun.db");
+    let enc = dir.join("kuzgun.db.enc");
+    if encrypt {
+        let mut cleanup = None;
+        let conn = if enc.exists() {
+            let bytes = crate::crypto::unprotect(&std::fs::read(&enc).map_err(|e| e.to_string())?)?;
+            load_into_memory(&bytes)?
+        } else if plain.exists() {
+            // Taşıma: WAL'ı boşalt, tek dosya biçimine çevir, belleğe al.
+            let mut file = Connection::open(&plain).map_err(|e| e.to_string())?;
+            file.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;").map_err(|e| e.to_string())?;
+            let bytes = file.serialize(MAIN_DB).map_err(|e| e.to_string())?.to_vec();
+            drop(file);
+            cleanup = Some(plain.clone());
+            load_into_memory(&bytes)?
+        } else {
+            Connection::open_in_memory().map_err(|e| e.to_string())?
+        };
+        conn.execute_batch("PRAGMA journal_mode=MEMORY;").map_err(|e| e.to_string())?;
+        init_schema(&conn).map_err(|e| e.to_string())?;
+        let migrated = cleanup.is_some();
+        Ok(Store { conn: Mutex::new(conn), enc_path: Some(enc), dirty: AtomicBool::new(migrated), cleanup: Mutex::new(cleanup) })
+    } else {
+        if enc.exists() && !plain.exists() {
+            // Şifreleme kapatıldı: şifreli kopyayı düz dosyaya çevir.
+            let bytes = crate::crypto::unprotect(&std::fs::read(&enc).map_err(|e| e.to_string())?)?;
+            std::fs::write(&plain, bytes).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(&enc);
+        }
+        Ok(Store::new(open(&plain).map_err(|e| e.to_string())?))
+    }
 }
 
 impl Store {
     pub fn new(conn: Connection) -> Self {
-        Store(Mutex::new(conn))
+        Store { conn: Mutex::new(conn), enc_path: None, dirty: AtomicBool::new(false), cleanup: Mutex::new(None) }
     }
 
     fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn touch(&self) {
+        self.dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// Şifreli moddaysa ve değişiklik varsa şifreli kopyayı diske yazar.
+    pub fn persist_if_dirty(&self) -> Result<(), String> {
+        let Some(enc) = &self.enc_path else { return Ok(()) };
+        if !self.dirty.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let bytes = {
+            let mut db = self.db();
+            db.serialize(MAIN_DB).map_err(|e| e.to_string())?.to_vec()
+        };
+        let sealed = crate::crypto::protect(&bytes)?;
+        crate::crypto::write_atomic(enc, &sealed).map_err(|e| {
+            self.touch();
+            e.to_string()
+        })?;
+        if let Some(plain) = self.cleanup.lock().unwrap().take() {
+            crate::crypto::shred(&plain);
+            crate::crypto::shred(&plain.with_extension("db-wal"));
+            crate::crypto::shred(&plain.with_extension("db-shm"));
+        }
+        Ok(())
+    }
+
+    /// `days` günden eski geçmişi siler (0 = süresiz sakla).
+    pub fn prune_history(&self, days: u32) {
+        if days == 0 {
+            return;
+        }
+        let cutoff = now_ms() - days as i64 * 86_400_000;
+        if let Ok(n) = self.db().execute("DELETE FROM history WHERE last_visit < ?1", [cutoff]) {
+            if n > 0 {
+                self.touch();
+            }
+        }
     }
 
     // ───────────── geçmiş ─────────────
@@ -102,6 +196,7 @@ impl Store {
         if !recordable(url) {
             return;
         }
+        self.touch();
         let _ = self.db().execute(
             "INSERT INTO history(url, title, visit_count, last_visit) VALUES (?1, ?2, 1, ?3)
              ON CONFLICT(url) DO UPDATE SET visit_count = visit_count + 1, last_visit = excluded.last_visit,
@@ -114,6 +209,7 @@ impl Store {
         if !recordable(url) || title.is_empty() {
             return;
         }
+        self.touch();
         let _ = self.db().execute("UPDATE history SET title = ?2 WHERE url = ?1", params![url, title]);
     }
 
@@ -137,10 +233,12 @@ impl Store {
     }
 
     pub fn history_delete(&self, id: i64) -> rusqlite::Result<()> {
+        self.touch();
         self.db().execute("DELETE FROM history WHERE id = ?1", [id]).map(|_| ())
     }
 
     pub fn history_clear(&self) -> rusqlite::Result<()> {
+        self.touch();
         self.db().execute_batch("DELETE FROM history; VACUUM;")
     }
 
@@ -160,6 +258,7 @@ impl Store {
     }
 
     pub fn bookmark_add(&self, url: &str, title: &str, folder: &str) -> rusqlite::Result<()> {
+        self.touch();
         self.db()
             .execute(
                 "INSERT OR IGNORE INTO bookmarks(url, title, folder, created) VALUES (?1, ?2, ?3, ?4)",
@@ -169,10 +268,12 @@ impl Store {
     }
 
     pub fn bookmark_remove_url(&self, url: &str) -> rusqlite::Result<()> {
+        self.touch();
         self.db().execute("DELETE FROM bookmarks WHERE url = ?1", [url]).map(|_| ())
     }
 
     pub fn bookmark_remove(&self, id: i64) -> rusqlite::Result<()> {
+        self.touch();
         self.db().execute("DELETE FROM bookmarks WHERE id = ?1", [id]).map(|_| ())
     }
 
@@ -233,6 +334,7 @@ impl Store {
             return Err(format!("Brave profili bulunamadı: {}", dir.display()));
         }
         let mut res = ImportResult { profile: profile.into(), bookmarks: 0, history: 0, warnings: vec![] };
+        self.touch();
 
         // Yer imleri: düz JSON dosyası.
         match std::fs::read_to_string(dir.join("Bookmarks")) {
@@ -400,6 +502,31 @@ mod tests {
         assert!(s.is_bookmarked("https://gitlab.com"));
         s.bookmark_remove_url("https://gitlab.com").unwrap();
         assert!(!s.is_bookmarked("https://gitlab.com"));
+    }
+
+    #[test]
+    fn encrypted_store_roundtrip_and_migration() {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("kuzgun-enc-{}-{}-{n}", std::process::id(), now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Önce düz metin depo (eski sürüm gibi).
+        {
+            let s = open_store(&dir, false).unwrap();
+            s.record_visit("https://eski.example/", "eski");
+        }
+        // Şifrelemeyi aç: taşınmalı, düz dosya silinmeli, içerik korunmalı.
+        {
+            let s = open_store(&dir, true).unwrap();
+            assert_eq!(s.history("", 0, 10).unwrap().len(), 1);
+            s.record_visit("https://yeni.example/", "yeni");
+            s.persist_if_dirty().unwrap();
+        }
+        assert!(!dir.join("kuzgun.db").exists(), "düz metin veritabanı kalmamalı");
+        let raw = std::fs::read(dir.join("kuzgun.db.enc")).unwrap();
+        assert!(!raw.windows(12).any(|w| w == b"yeni.example"), "şifreli dosyada düz metin olmamalı");
+        let s = open_store(&dir, true).unwrap();
+        assert_eq!(s.history("", 0, 10).unwrap().len(), 2);
     }
 
     #[test]

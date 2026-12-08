@@ -3,7 +3,7 @@ import { ipc, events } from "./ipc";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { setLanguage } from "./i18n.svelte";
 import { applyAppearance } from "./theme";
-import type { Config, PaletteItem, Snapshot, Tab, Workspace } from "./types";
+import type { Config, NetMode, PaletteItem, Snapshot, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
 class AppStore {
   config = $state<Config | null>(null);
@@ -20,6 +20,13 @@ class AppStore {
   palette = $state<{ items: PaletteItem[]; query: string } | null>(null);
   /** Yer imi değişince artar; yıldız düğmesi ve kütüphane sayfası yeniden sorgular. */
   bookmarksVersion = $state(0);
+  tor = $state<TorStatus>({ state: "off", progress: 0, message: "" });
+  wg = $state<WgStatus>({ state: "off", message: "" });
+
+  /** Aktif alanın etkin ağ modu (alanın kendi modu yoksa config varsayılanı). */
+  get netMode(): NetMode {
+    return (this.workspace?.network || this.config?.network.default_mode || "direct") as NetMode;
+  }
 
   get workspace(): Workspace | undefined {
     return this.workspaces.find((w) => w.id === this.activeWorkspace);
@@ -48,9 +55,11 @@ class AppStore {
 
   /** Durumu yükler ve Rust olaylarına abone olur; aboneliği bitiren fonksiyonları döndürür. */
   async init(): Promise<UnlistenFn[]> {
-    const [cfg, snap] = await Promise.all([ipc.config(), ipc.snapshot()]);
+    const [cfg, snap, net] = await Promise.all([ipc.config(), ipc.snapshot(), ipc.netStatus()]);
     this.setConfig(cfg);
     this.applySnapshot(snap);
+    this.tor = net.tor;
+    this.wg = net.wg;
 
     return Promise.all([
       events.on<Config>("config-changed", (c) => this.setConfig(c)),
@@ -70,6 +79,12 @@ class AppStore {
       }),
       events.on<Workspace[]>("workspaces-changed", (w) => {
         this.workspaces = w;
+      }),
+      events.on<TorStatus>("tor-status", (s) => {
+        this.tor = s;
+      }),
+      events.on<WgStatus>("wg-status", (s) => {
+        this.wg = s;
       }),
     ]);
   }

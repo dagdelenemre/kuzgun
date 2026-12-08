@@ -8,6 +8,7 @@
   import AddressBar from "./components/AddressBar.svelte";
   import Icon from "./components/Icon.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
+  import NetBadge from "./components/NetBadge.svelte";
   import { app } from "./lib/store.svelte";
   import { events, ipc } from "./lib/ipc";
   import { registerBuiltins, runAction } from "./lib/actions";
@@ -90,6 +91,7 @@
         <div class="toolbar">
           {#if layout.show_nav_buttons}<NavButtons />{/if}
           {#if layout.show_address_bar}<AddressBar />{/if}
+          <NetBadge />
           <button class="icon-btn" title={t("palette.open")} onclick={() => runAction("palette.open")}>
             <Icon name="command" />
           </button>

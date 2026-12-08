@@ -129,6 +129,12 @@ pub struct Workspace {
     pub name: String,
     pub color: String,
     pub icon: String,
+    /// direct | antidpi | tor | wireguard | proxy ("" = config'teki varsayılan)
+    #[serde(default)]
+    pub network: String,
+    /// Geçici alan: geçmiş tutulmaz, sekmeleri hatırlanmaz, verisi her açılışta silinir.
+    #[serde(default)]
+    pub ephemeral: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -146,6 +152,8 @@ pub struct TabInfo {
     pub pinned: bool,
     pub audible: bool,
     pub muted: bool,
+    /// Bu sayfada engellenen istek sayısı.
+    pub blocked: u32,
 }
 
 pub struct Tab {
@@ -224,6 +232,9 @@ pub struct Browser {
     closed: Vec<ClosedTab>,
     next_id: u64,
     dirty: bool,
+    /// Parmak izi gürültüsü için alan başına oturum tohumu.
+    fp_seeds: HashMap<String, u32>,
+    last_blocked_emit: HashMap<u64, Instant>,
 }
 
 impl Browser {
@@ -248,12 +259,31 @@ impl Browser {
             closed: vec![],
             next_id: 1,
             dirty: false,
+            fp_seeds: HashMap::new(),
+            last_blocked_emit: HashMap::new(),
         };
         b.restore();
         b
     }
 
     // ───────────── yardımcılar ─────────────
+
+    fn workspace(&self, id: &str) -> Option<&Workspace> {
+        self.workspaces.iter().find(|w| w.id == id)
+    }
+
+    fn mode_of(&self, ws: &str) -> crate::net::Mode {
+        let m = self.workspace(ws).map(|w| w.network.as_str()).unwrap_or("");
+        crate::net::Mode::parse(if m.is_empty() { &self.config.network.default_mode } else { m })
+    }
+
+    fn is_ephemeral(&self, ws: &str) -> bool {
+        self.workspace(ws).map(|w| w.ephemeral).unwrap_or(false)
+    }
+
+    fn fp_seed(&mut self, ws: &str) -> u32 {
+        *self.fp_seeds.entry(ws.to_string()).or_insert_with(rand::random)
+    }
 
     fn compute_state(&self, t: &Tab) -> &'static str {
         if t.view.is_none() && !t.creating {
@@ -431,10 +461,24 @@ impl Browser {
             }
             Some(EnvSlot::Pending(list)) => list.push(id),
             None => {
+                // Tüm trafik alanın yerel proxy portundan geçer (mod değişimi yeniden başlatma gerektirmez).
+                let mode = self.mode_of(&ws);
+                let port = match crate::net::get().ensure_listener(&ws, mode) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
+                        if let Some(t) = self.tabs.get_mut(&id) {
+                            t.creating = false;
+                            t.info.loading = false;
+                        }
+                        return;
+                    }
+                };
                 self.envs.insert(ws.clone(), EnvSlot::Pending(vec![id]));
                 let dir = self.paths.workspace_dir(&ws);
                 let lang = if self.config.general.language == "en" { "en-US" } else { "tr-TR" };
-                webview::create_environment(&dir, lang, ws);
+                let args = crate::net::browser_args(port, self.config.privacy.block_webrtc_leak);
+                webview::create_environment(&dir, lang, ws, &args);
             }
         }
         self.emit_tab(id);
@@ -494,7 +538,17 @@ impl Browser {
         };
         tab.creating = false;
         let popup = tab.popup.take();
-        match webview::setup(&self.app, id, controller, &self.config) {
+        let ws = tab.info.workspace.clone();
+        let Some(EnvSlot::Ready(env)) = self.envs.get(&ws) else {
+            if let Some(p) = popup {
+                p.complete(None);
+            }
+            return;
+        };
+        let env = env.clone();
+        let seed = self.fp_seed(&ws);
+        let tab = self.tabs.get_mut(&id).expect("sekme var");
+        match webview::setup(&self.app, id, controller, &env, &self.config, seed) {
             Ok(view) => {
                 match popup {
                     // Açılır pencere: WebView2 kendisi gezinir, açan sayfayla bağlantı (window.opener) korunur.
@@ -522,8 +576,11 @@ impl Browser {
     // ───────────── webview olayları ─────────────
 
     pub fn on_title(&mut self, id: u64, title: String) {
+        let eph = self.tabs.get(&id).map(|t| self.is_ephemeral(&t.info.workspace)).unwrap_or(false);
         if let Some(t) = self.tabs.get_mut(&id) {
-            self.app.state::<Store>().update_title(&t.info.url, &title);
+            if !eph {
+                self.app.state::<Store>().update_title(&t.info.url, &title);
+            }
             t.info.title = title;
             self.dirty = true;
         }
@@ -545,6 +602,9 @@ impl Browser {
 
     pub fn on_loading(&mut self, id: u64, loading: bool) {
         if let Some(t) = self.tabs.get_mut(&id) {
+            if loading && !t.info.loading {
+                t.info.blocked = 0;
+            }
             t.info.loading = loading;
             if let Some(v) = &t.view {
                 t.info.can_back = v.can_back();
@@ -557,10 +617,24 @@ impl Browser {
     pub fn on_nav_completed(&mut self, id: u64, success: bool) {
         if success {
             if let Some(t) = self.tabs.get(&id) {
-                self.app.state::<Store>().record_visit(&t.info.url, &t.info.title);
+                if !self.is_ephemeral(&t.info.workspace) {
+                    self.app.state::<Store>().record_visit(&t.info.url, &t.info.title);
+                }
             }
         }
         self.on_loading(id, false);
+    }
+
+    /// Engelleyici bir isteği durdurdu. Sayaç kabuğa en fazla saniyede dört kez gönderilir.
+    pub fn on_blocked(&mut self, id: u64) {
+        let Some(t) = self.tabs.get_mut(&id) else { return };
+        t.info.blocked += 1;
+        let now = Instant::now();
+        let due = self.last_blocked_emit.get(&id).map(|l| now.duration_since(*l) >= Duration::from_millis(250)).unwrap_or(true);
+        if due {
+            self.last_blocked_emit.insert(id, now);
+            self.emit_tab(id);
+        }
     }
 
     pub fn on_history(&mut self, id: u64) {
@@ -711,6 +785,7 @@ impl Browser {
                 pinned: false,
                 audible: false,
                 muted: false,
+                blocked: 0,
             },
             view: None,
             creating: false,
@@ -946,7 +1021,7 @@ impl Browser {
             "ws-{:x}",
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
         );
-        let ws = Workspace { id: id.clone(), name, color, icon };
+        let ws = Workspace { id: id.clone(), name, color, icon, network: String::new(), ephemeral: false };
         self.workspaces.push(ws.clone());
         self.order.insert(id.clone(), vec![]);
         self.active.insert(id, None);
@@ -978,6 +1053,7 @@ impl Browser {
         self.active.remove(id);
         // Ortamı bırakınca o alanın tarayıcı süreçleri kapanır. Veri klasörü diskte kalır.
         self.envs.remove(id);
+        crate::net::get().forget(id);
         self.workspaces.retain(|w| w.id != id);
         self.dirty = true;
         if self.active_ws == id {
@@ -986,6 +1062,24 @@ impl Browser {
         } else {
             self.emit_snapshot();
         }
+    }
+
+    /// Alanın ağ modunu değiştirir; açık bağlantılar kesilir, yeni bağlantılar yeni yoldan gider.
+    pub fn set_network(&mut self, id: &str, mode: &str) {
+        let Some(w) = self.workspaces.iter_mut().find(|w| w.id == id) else { return };
+        w.network = mode.to_string();
+        let m = self.mode_of(id);
+        crate::net::get().set_mode(id, m);
+        self.dirty = true;
+        let _ = self.app.emit("workspaces-changed", &self.workspaces);
+    }
+
+    pub fn set_ephemeral(&mut self, id: &str, eph: bool) {
+        if let Some(w) = self.workspaces.iter_mut().find(|w| w.id == id) {
+            w.ephemeral = eph;
+        }
+        self.dirty = true;
+        let _ = self.app.emit("workspaces-changed", &self.workspaces);
     }
 
     pub fn activate_workspace(&mut self, id: &str) {
@@ -1055,6 +1149,17 @@ impl Browser {
     pub fn apply_config(&mut self, cfg: Config) {
         let lang_changed = cfg.general.language != self.config.general.language;
         crate::keys::set_bindings(cfg.keybindings.iter());
+        crate::net::get().set_config(cfg.net_config());
+        crate::adblock::set_settings(cfg.privacy.adblock, cfg.privacy.adblock_allowlist.clone());
+        if cfg.privacy.adblock && !crate::adblock::is_loaded() {
+            crate::adblock::start(&self.app, self.paths.adblock_dir(), cfg.privacy.adblock_lists.clone());
+        }
+        // Varsayılan mod değiştiyse, kendi modu olmayan alanlar yeni varsayılana geçer.
+        if cfg.network.default_mode != self.config.network.default_mode {
+            for w in self.workspaces.iter().filter(|w| w.network.is_empty()) {
+                crate::net::get().set_mode(&w.id, crate::net::Mode::parse(&cfg.network.default_mode));
+            }
+        }
         for t in self.tabs.values() {
             if let Some(v) = &t.view {
                 v.apply_settings(&cfg);
@@ -1070,6 +1175,16 @@ impl Browser {
 
     // ───────────── oturum ─────────────
 
+    fn read_session(&self) -> Option<Session> {
+        let plain = self.paths.session_file();
+        let enc = plain.with_extension("json.enc");
+        let bytes = match std::fs::read(&enc) {
+            Ok(b) => crate::crypto::unprotect(&b).ok()?,
+            Err(_) => std::fs::read(&plain).ok()?,
+        };
+        serde_json::from_slice(&bytes).ok()
+    }
+
     fn default_workspace(&self) -> Workspace {
         let en = self.config.general.language == "en";
         Workspace {
@@ -1077,21 +1192,27 @@ impl Browser {
             name: if en { "Personal".into() } else { "Kişisel".into() },
             color: "#7c8cff".into(),
             icon: "●".into(),
+            network: String::new(),
+            ephemeral: false,
         }
     }
 
     fn restore(&mut self) {
-        let session: Session = std::fs::read_to_string(self.paths.session_file())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let session: Session = self.read_session().unwrap_or_default();
 
         self.workspaces = if session.workspaces.is_empty() { vec![self.default_workspace()] } else { session.workspaces };
         self.next_id = session.next_id.max(1);
         let keep_all = self.config.general.restore_session;
 
+        // Geçici alanlar: önceki oturumun izleri (çerez, önbellek, sekmeler) silinir.
+        for w in self.workspaces.iter().filter(|w| w.ephemeral) {
+            let _ = std::fs::remove_dir_all(self.paths.workspace_dir(&w.id));
+        }
         for st in session.tabs {
             if !keep_all && !st.pinned {
+                continue;
+            }
+            if self.workspaces.iter().any(|w| w.id == st.workspace && w.ephemeral) {
                 continue;
             }
             if !self.workspaces.iter().any(|w| w.id == st.workspace) {
@@ -1114,6 +1235,7 @@ impl Browser {
                         pinned: st.pinned,
                         audible: false,
                         muted: false,
+                        blocked: 0,
                     },
                     view: None,
                     creating: false,
@@ -1173,11 +1295,17 @@ impl Browser {
             next_id: self.next_id,
         };
         let _ = std::fs::create_dir_all(&self.paths.data_dir);
-        if let Ok(json) = serde_json::to_string(&s) {
-            // Önce geçici dosyaya yaz, sonra taşı: yarım yazılmış oturum dosyası olmasın.
-            let tmp = self.paths.session_file().with_extension("json.tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(&tmp, self.paths.session_file());
+        if let Ok(json) = serde_json::to_vec(&s) {
+            let plain = self.paths.session_file();
+            let enc = plain.with_extension("json.enc");
+            if self.config.privacy.encrypt_data {
+                if let Ok(sealed) = crate::crypto::protect(&json) {
+                    if crate::crypto::write_atomic(&enc, &sealed).is_ok() && plain.exists() {
+                        crate::crypto::shred(&plain);
+                    }
+                }
+            } else if crate::crypto::write_atomic(&plain, &json).is_ok() {
+                let _ = std::fs::remove_file(&enc);
             }
         }
         self.dirty = false;

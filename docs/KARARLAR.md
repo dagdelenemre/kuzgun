@@ -58,9 +58,16 @@
 - **Sekme yaşam döngüsü:** aktif → arka plan (düşük bellek hedefi) → uyutulmuş (`TrySuspend`) → atılmış (webview yok edilir,
   yalnızca URL/başlık kalır). Süreler config'ten ayarlanır.
 
+- **Bağlantı kesme anahtarı:** seçilen yol (Tor/WireGuard/Proxy) çalışmıyorsa bağlantı reddedilir; doğrudan bağlantıya
+  asla sessizce düşülmez. Mod değişince alanın açık bağlantıları kesilir.
+
 ### Dürüst sınırlar
 - **Tor modu IP'ni gizler ama Tor Browser'ın anonimliğini sağlamaz.** Chromium parmak izi Tor Browser'ınki gibi
   tek tipleştirilemez. Ciddi anonimlik gereken durumda Tor Browser kullan.
+- **Yerel SOCKS portları** yalnızca 127.0.0.1'e açıktır, ama aynı bilgisayardaki başka bir program da bunlara bağlanabilir
+  (Chromium SOCKS5 parola doğrulamasını desteklemiyor).
+- **Kozmetik filtreleme** yalnızca siteye özel kuralları uygular; genel gizleme ve uBlock "scriptlet"leri henüz yok
+  (ör. YouTube reklamları için gerekenler).
 - **Chrome eklentileri:** WebView2 yalnızca paketlenmemiş eklentileri destekler (Web Store'dan doğrudan kurulamaz),
   bazı API'ler eksiktir.
 - **Şifreler içe aktarılamaz:** WebView2'nin şifre deposuna dışarıdan yazan bir API yok. Bitwarden veya KeePassXC
@@ -81,13 +88,14 @@
 - [x] window.open açıcı ilişkisi korunur (OAuth açılır pencereleri çalışır)
 
 ### 2. Aşama — Gizlilik
-- [ ] Yerel proxy yönlendirici (SOCKS5) + DoH çözücü
-- [ ] Anti-DPI (ClientHello parçalama / SNI bölme)
-- [ ] Tor (Arti), .onion desteği
-- [ ] WireGuard (.conf yükleme)
-- [ ] Adblock (adblock-rust + liste güncelleme)
-- [ ] WebRTC sızıntı engeli, 3. taraf çerez/izleyici engeli, Referer kırpma, Canvas/WebGL gürültüsü
-- [ ] Yerel veri şifreleme (DPAPI), alan bazlı otomatik temizleme
+- [x] Yerel proxy yönlendirici (SOCKS5, alan başına port) + DoH çözücü
+- [x] Anti-DPI (ClientHello TLS kaydı + TCP segmenti bölme, HTTP Host bölme)
+- [x] Tor (Arti), .onion desteği, alan başına devre yalıtımı, yeni kimlik
+- [x] WireGuard (.conf, boringtun + smoltcp, DNS tünelden) — gerçek sunucuyla henüz denenmedi
+- [x] Adblock (adblock-rust, 4 günde bir liste güncelleme, site istisnası, kozmetik gizleme)
+- [x] WebRTC sızıntı engeli, yerel DNS kapalı, katı izleyici önleme, Canvas/WebGL/ses gürültüsü
+  (Referer: Chromium zaten siteler arası istekte yalnızca kaynağı gönderir)
+- [x] Yerel veri şifreleme (DPAPI), geçici alanlar, geçmiş saklama süresi
 
 ### 3. Aşama — Siber araçlar
 - [ ] İstek/yanıt denetçisi (CDP Network) + header kuralları + yeniden gönderme

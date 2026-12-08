@@ -7,6 +7,7 @@
 //!
 //! Kontrolcüler, kabuk webview'inin üstünde duran bir "içerik ana penceresi"nin (host) çocuklarıdır.
 
+use crate::adblock;
 use crate::browser;
 use crate::config::Config;
 use crate::keys;
@@ -29,6 +30,8 @@ use windows::{
 /// msWebOOUI: seçim mini menüsü, msPdfOOUI: PDF mini menüsü,
 /// msSmartScreenProtection: ziyaret edilen URL'lerin Microsoft'a gönderilmesi.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+const FINGERPRINT_JS: &str = include_str!("fingerprint.js");
 
 type Token = i64;
 
@@ -112,11 +115,11 @@ pub fn client_rect(hwnd: HWND) -> RECT {
 
 // ─────────────────────────────── oluşturma ───────────────────────────────
 
-pub fn create_environment(dir: &Path, lang: &str, ws: String) {
+pub fn create_environment(dir: &Path, lang: &str, ws: String, extra_args: &str) {
     let _ = std::fs::create_dir_all(dir);
     let options = CoreWebView2EnvironmentOptions::default();
     unsafe {
-        options.set_additional_browser_arguments(BROWSER_ARGS.to_string());
+        options.set_additional_browser_arguments(format!("{BROWSER_ARGS}{extra_args}"));
         options.set_language(lang.to_string());
         options.set_are_browser_extensions_enabled(true);
         options.set_enable_tracking_prevention(true);
@@ -205,7 +208,14 @@ fn key_down(vk: VIRTUAL_KEY) -> bool {
 }
 
 /// Yeni oluşturulan kontrolcüyü yapılandırır ve olaylarını bağlar.
-pub fn setup(app: &AppHandle, id: u64, controller: ICoreWebView2Controller, cfg: &Config) -> windows::core::Result<View> {
+pub fn setup(
+    app: &AppHandle,
+    id: u64,
+    controller: ICoreWebView2Controller,
+    env: &ICoreWebView2Environment,
+    cfg: &Config,
+    fp_seed: u32,
+) -> windows::core::Result<View> {
     unsafe {
         let core = controller.CoreWebView2()?;
         controller.SetIsVisible(false)?;
@@ -396,7 +406,59 @@ pub fn setup(app: &AppHandle, id: u64, controller: ICoreWebView2Controller, cfg:
             &mut tok,
         )?;
 
-        let view = View { controller, core, visible: false };
+        // ── Reklam/izleyici engelleme: her istek motora sorulur ──
+        let env_block = env.clone();
+        core.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
+                let (Some(s), Some(a)) = (sender, args) else { return Ok(()) };
+                let page = take_string(|p| s.Source(p));
+                if !adblock::active_for(&page) {
+                    return Ok(());
+                }
+                let req = a.Request()?;
+                let url = take_string(|p| req.Uri(p));
+                let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                a.ResourceContext(&mut ctx)?;
+                if adblock::should_block(&url, &page, adblock::request_type(ctx)) {
+                    let resp = env_block.CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?;
+                    a.SetResponse(&resp)?;
+                    browser::post(move |b| b.on_blocked(id));
+                }
+                Ok(())
+            })),
+            &mut tok,
+        )?;
+
+        // Kozmetik filtreler: sayfaya özel reklam alanlarını gizle.
+        core.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
+            &DOMContentLoadedEventHandler::create(Box::new(move |sender, _| {
+                let Some(s) = sender else { return Ok(()) };
+                let page = take_string(|p| s.Source(p));
+                if !adblock::active_for(&page) {
+                    return Ok(());
+                }
+                if let Some(css) = adblock::cosmetic_css(&page) {
+                    let js = format!(
+                        "(()=>{{const s=document.createElement('style');s.textContent={};(document.head||document.documentElement).appendChild(s)}})()",
+                        serde_json::to_string(&css).unwrap_or_default()
+                    );
+                    s.ExecuteScript(&HSTRING::from(js), &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))))?;
+                }
+                Ok(())
+            })),
+            &mut tok,
+        )?;
+
+        // Parmak izi gürültüsü: her belge (ve çerçeve) oluşturulurken, sayfa betiklerinden önce çalışır.
+        if cfg.privacy.fingerprint_noise {
+            let script = FINGERPRINT_JS.replace("__KUZGUN_SEED__", &fp_seed.to_string());
+            core.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(script),
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
+            )?;
+        }
+
+        let view = View { controller, core, visible: false, filter_on: std::cell::Cell::new(false) };
         view.apply_settings(cfg);
         Ok(view)
     }
@@ -433,6 +495,8 @@ pub struct View {
     pub controller: ICoreWebView2Controller,
     pub core: ICoreWebView2,
     pub visible: bool,
+    /// İstek yakalama filtresi ekli mi (engelleyici kapalıyken istek başına maliyet olmasın).
+    filter_on: std::cell::Cell<bool>,
 }
 
 impl View {
@@ -441,6 +505,33 @@ impl View {
             if let Ok(s4) = self.core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
                 let _ = s4.SetIsPasswordAutosaveEnabled(cfg.general.save_passwords);
                 let _ = s4.SetIsGeneralAutofillEnabled(cfg.general.autofill);
+            }
+
+            let want = cfg.privacy.adblock;
+            if want != self.filter_on.get() {
+                let r = if want {
+                    self.core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
+                } else {
+                    self.core.RemoveWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
+                };
+                if r.is_ok() {
+                    self.filter_on.set(want);
+                }
+            }
+
+            let level = match cfg.privacy.tracking_prevention.as_str() {
+                "none" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE,
+                "basic" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC,
+                "balanced" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED,
+                _ => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT,
+            };
+            if let Ok(p3) = self
+                .core
+                .cast::<ICoreWebView2_13>()
+                .and_then(|c| c.Profile())
+                .and_then(|p| p.cast::<ICoreWebView2Profile3>())
+            {
+                let _ = p3.SetPreferredTrackingPreventionLevel(level);
             }
         }
     }

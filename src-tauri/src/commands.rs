@@ -256,6 +256,59 @@ pub fn content_set_frozen(app: AppHandle, frozen: bool) -> R<()> {
     browser::call(&app, move |b| b.set_frozen(frozen))
 }
 
+// ───────────── ağ / gizlilik ─────────────
+
+#[tauri::command]
+pub fn workspace_set_network(app: AppHandle, id: String, mode: String) -> R<()> {
+    browser::call(&app, move |b| b.set_network(&id, &mode))
+}
+
+#[tauri::command]
+pub fn workspace_set_ephemeral(app: AppHandle, id: String, ephemeral: bool) -> R<()> {
+    browser::call(&app, move |b| b.set_ephemeral(&id, ephemeral))
+}
+
+#[tauri::command]
+pub fn tor_new_identity(id: String) -> R<()> {
+    crate::net::get().new_tor_identity(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn net_status() -> R<serde_json::Value> {
+    let n = crate::net::get();
+    Ok(serde_json::json!({ "tor": n.tor.status(), "wg": n.wg.status() }))
+}
+
+/// Sayfanın sitesini engelleyici istisna listesine ekler / çıkarır. Yeni durumda istisnaysa true.
+#[tauri::command]
+pub fn adblock_toggle_site(app: AppHandle, url: String) -> R<bool> {
+    let host = url
+        .split_once("://")
+        .map(|(_, r)| r)
+        .unwrap_or(&url)
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("www.")
+        .to_string();
+    if host.is_empty() {
+        return Err("geçersiz adres".into());
+    }
+    browser::call(&app, move |b| -> R<bool> {
+        let file = b.paths.config_file();
+        let now = config::toggle_list_value(&file, "privacy.adblock_allowlist", &host)?;
+        let text = std::fs::read_to_string(&file).map_err(err)?;
+        b.apply_config(config::parse(&text)?);
+        Ok(now)
+    })?
+}
+
+#[tauri::command]
+pub fn adblock_update(app: AppHandle) -> R<()> {
+    browser::call(&app, |b| crate::adblock::update(&b.app, b.paths.adblock_dir(), b.config.privacy.adblock_lists.clone()))
+}
+
 // ───────────── geçmiş / yer imleri ─────────────
 
 fn store(app: &AppHandle) -> tauri::State<'_, Store> {

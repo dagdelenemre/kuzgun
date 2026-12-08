@@ -60,6 +60,31 @@ discard_after_secs = 1800
 low_memory_background = true   # arka plandaki sekmelere düşük bellek hedefi uygula
 keep_audible_awake = true      # ses çalan sekmeleri uyutma
 
+# Ağ: her çalışma alanının trafiği tarayıcının içindeki yerel proxy'den geçer.
+# Mod alan başına seçilir (komut paleti → "Ağ: …"), tarayıcıyı yeniden başlatmak gerekmez.
+[network]
+default_mode = "direct"        # yeni alanların modu: direct | antidpi | tor | wireguard | proxy
+doh = true                     # DNS'i şifreli (DNS-over-HTTPS) çöz; ISS'nin DNS'i hiç kullanılmaz
+doh_servers = ["https://1.1.1.1/dns-query", "https://9.9.9.9/dns-query"]
+antidpi_method = "tlsrec+split" # tlsrec | split | tlsrec+split
+upstream_proxy = "http://127.0.0.1:8080"   # "proxy" modu için (Burp Suite / ZAP / socks5://…)
+wireguard_config = ""          # WireGuard .conf dosyasının tam yolu
+
+[privacy]
+adblock = true
+adblock_lists = [
+  "https://easylist.to/easylist/easylist.txt",
+  "https://easylist.to/easylist/easyprivacy.txt",
+  "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+  "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+]
+adblock_allowlist = []         # engelleyicinin kapalı olacağı siteler, ör. ["example.com"]
+tracking_prevention = "strict" # none | basic | balanced | strict (WebView2'nin izleyici önleme düzeyi)
+fingerprint_noise = true       # Canvas / WebGL / ses parmak izine gürültü ekle
+block_webrtc_leak = true       # WebRTC'nin proxy dışından UDP ile gerçek IP'yi sızdırmasını engelle
+encrypt_data = true            # geçmiş, yer imleri ve oturumu diskte DPAPI ile şifrele
+history_days = 0               # bu günden eski geçmişi sil (0 = süresiz)
+
 [newtab]
 show_clock = true
 shortcuts = [
@@ -115,5 +140,6 @@ shortcuts = [
 "ctrl+d" = "bookmark.toggle"
 "ctrl+h" = "history.open"
 "ctrl+shift+o" = "bookmarks.open"
+"ctrl+shift+u" = "net.tor_identity"
 "ctrl+shift+i" = "devtools.open"
 "f12" = "devtools.open"

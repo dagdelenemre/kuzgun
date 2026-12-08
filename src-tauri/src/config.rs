@@ -15,7 +15,43 @@ pub struct Config {
     pub layout: Layout,
     pub performance: Performance,
     pub newtab: NewTab,
+    pub network: Network,
+    pub privacy: Privacy,
     pub keybindings: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Network {
+    pub default_mode: String,
+    pub doh: bool,
+    pub doh_servers: Vec<String>,
+    pub antidpi_method: String,
+    pub upstream_proxy: String,
+    pub wireguard_config: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Privacy {
+    pub adblock: bool,
+    pub adblock_lists: Vec<String>,
+    pub adblock_allowlist: Vec<String>,
+    pub tracking_prevention: String,
+    pub fingerprint_noise: bool,
+    pub block_webrtc_leak: bool,
+    pub encrypt_data: bool,
+    pub history_days: u32,
+}
+
+impl Config {
+    pub fn net_config(&self) -> crate::net::NetConfig {
+        crate::net::NetConfig {
+            doh: self.network.doh,
+            doh_servers: self.network.doh_servers.clone(),
+            antidpi: crate::net::antidpi::Method::parse(&self.network.antidpi_method),
+            upstream_proxy: self.network.upstream_proxy.clone(),
+            wireguard_config: self.network.wireguard_config.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,6 +159,9 @@ impl Paths {
     pub fn session_file(&self) -> PathBuf {
         self.data_dir.join("session.json")
     }
+    pub fn adblock_dir(&self) -> PathBuf {
+        self.data_dir.join("adblock")
+    }
     pub fn workspace_dir(&self, id: &str) -> PathBuf {
         // Kimlik dosya yolu olarak güvenli olsun.
         let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
@@ -195,6 +234,45 @@ pub fn set_value(file: &Path, path: &str, value: &serde_json::Value) -> Result<(
     std::fs::write(file, doc.to_string()).map_err(|e| e.to_string())
 }
 
+/// Bir dizi ayarına değer ekler ya da (varsa) çıkarır. Değer artık listedeyse `true` döner.
+pub fn toggle_list_value(file: &Path, path: &str, value: &str) -> Result<bool, String> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
+    let parts: Vec<&str> = path.split('.').collect();
+    let (last, tables) = parts.split_last().ok_or("boş yol")?;
+    let mut item = doc.as_item_mut();
+    for p in tables {
+        if item.get(p).is_none() {
+            item[p] = toml_edit::table();
+        }
+        item = &mut item[p];
+    }
+    if item.get(last).and_then(|i| i.as_array()).is_none() {
+        // Kullanıcı dosyasında yoksa varsayılan listeyle başla.
+        let defaults: Vec<String> = Config::default().privacy.adblock_allowlist;
+        let mut arr = toml_edit::Array::new();
+        for d in defaults {
+            arr.push(d);
+        }
+        item[*last] = toml_edit::value(arr);
+    }
+    let arr = item[*last].as_array_mut().ok_or("dizi değil")?;
+    let pos = arr.iter().position(|v| v.as_str() == Some(value));
+    let now_in = match pos {
+        Some(i) => {
+            arr.remove(i);
+            false
+        }
+        None => {
+            arr.push(value);
+            true
+        }
+    };
+    parse(&doc.to_string())?;
+    std::fs::write(file, doc.to_string()).map_err(|e| e.to_string())?;
+    Ok(now_in)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,6 +292,18 @@ mod tests {
         assert!(!c.keybindings.contains_key("ctrl+t"));
         assert_eq!(c.keybindings.get("ctrl+j").map(String::as_str), Some("tab.new"));
         assert!(c.keybindings.contains_key("ctrl+w"));
+    }
+
+    #[test]
+    fn toggles_list_values() {
+        let f = std::env::temp_dir().join(format!("kuzgun-cfg-{}.toml", std::process::id()));
+        std::fs::write(&f, "# yorum\n[general]\nlanguage = \"tr\"\n").unwrap();
+        assert!(toggle_list_value(&f, "privacy.adblock_allowlist", "example.com").unwrap());
+        let c = parse(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(c.privacy.adblock_allowlist, vec!["example.com"]);
+        assert!(!toggle_list_value(&f, "privacy.adblock_allowlist", "example.com").unwrap());
+        assert!(std::fs::read_to_string(&f).unwrap().contains("# yorum"));
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]

@@ -1,6 +1,9 @@
+mod adblock;
 mod browser;
 mod commands;
 mod config;
+mod crypto;
+mod net;
 mod keys;
 mod store;
 mod webview;
@@ -74,8 +77,15 @@ pub fn run() {
             };
             let (cfg, cfg_err) = config::load(&paths);
             std::fs::create_dir_all(&paths.data_dir)?;
-            let db = store::open(&paths.data_dir.join("kuzgun.db"))?;
-            app.manage(store::Store::new(db));
+            let db = store::open_store(&paths.data_dir, cfg.privacy.encrypt_data)?;
+            db.prune_history(cfg.privacy.history_days);
+            app.manage(db);
+
+            net::init(handle.clone(), cfg.net_config(), paths.data_dir.clone());
+            adblock::set_settings(cfg.privacy.adblock, cfg.privacy.adblock_allowlist.clone());
+            if cfg.privacy.adblock {
+                adblock::start(&handle, paths.adblock_dir(), cfg.privacy.adblock_lists.clone());
+            }
             if let Some(e) = cfg_err {
                 eprintln!("[kuzgun] config.toml okunamadı, varsayılanlar kullanılıyor: {e}");
             }
@@ -123,6 +133,10 @@ pub fn run() {
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(10));
                 browser::dispatch(&th, |b| b.tick());
+                // Şifreli depo: değişiklik varsa diske yaz (ana iş parçacığını meşgul etmeden).
+                if let Err(e) = th.state::<store::Store>().persist_if_dirty() {
+                    eprintln!("[kuzgun] veri kaydedilemedi: {e}");
+                }
             });
             Ok(())
         })
@@ -159,6 +173,12 @@ pub fn run() {
             commands::set_content_bounds,
             commands::focus_content,
             commands::focus_shell,
+            commands::workspace_set_network,
+            commands::workspace_set_ephemeral,
+            commands::tor_new_identity,
+            commands::net_status,
+            commands::adblock_toggle_site,
+            commands::adblock_update,
             commands::content_capture,
             commands::content_set_frozen,
             commands::suggest,
@@ -175,9 +195,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Kuzgun başlatılamadı");
 
-    app.run(|_, event| {
+    app.run(|app, event| {
         if let RunEvent::Exit = event {
             browser::with(|b| b.shutdown());
+            let _ = app.state::<store::Store>().persist_if_dirty();
         }
     });
 }

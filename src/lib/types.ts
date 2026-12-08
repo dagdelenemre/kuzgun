@@ -13,6 +13,20 @@ export interface Tab {
   pinned: boolean;
   audible: boolean;
   muted: boolean;
+  blocked: number;
+}
+
+export type NetMode = "direct" | "antidpi" | "tor" | "wireguard" | "proxy";
+
+export interface TorStatus {
+  state: "off" | "starting" | "ready" | "error";
+  progress: number;
+  message: string;
+}
+
+export interface WgStatus {
+  state: "off" | "connecting" | "ready" | "error";
+  message: string;
 }
 
 export interface Workspace {
@@ -20,6 +34,8 @@ export interface Workspace {
   name: string;
   color: string;
   icon: string;
+  network: NetMode | "";
+  ephemeral: boolean;
 }
 
 export interface Snapshot {
@@ -70,6 +86,24 @@ export interface Config {
     keep_audible_awake: boolean;
   };
   newtab: { show_clock: boolean; shortcuts: NewTabShortcut[] };
+  network: {
+    default_mode: NetMode;
+    doh: boolean;
+    doh_servers: string[];
+    antidpi_method: string;
+    upstream_proxy: string;
+    wireguard_config: string;
+  };
+  privacy: {
+    adblock: boolean;
+    adblock_lists: string[];
+    adblock_allowlist: string[];
+    tracking_prevention: string;
+    fingerprint_noise: boolean;
+    block_webrtc_leak: boolean;
+    encrypt_data: boolean;
+    history_days: number;
+  };
   keybindings: Record<string, string>;
 }
 

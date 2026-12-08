@@ -22,6 +22,17 @@
   const secure = $derived(tab?.url.startsWith("https://") ?? false);
   const web = $derived(!!tab && !isInternal(tab.url));
   const open = $derived(editing && typed && suggestions.length > 0);
+  const allowlisted = $derived.by(() => {
+    const url = tab?.url;
+    if (!url || !web) return false;
+    let host = "";
+    try {
+      host = new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return false;
+    }
+    return (app.config?.privacy.adblock_allowlist ?? []).some((a) => host === a || host.endsWith("." + a));
+  });
 
   // Düzenleme yapılmıyorsa adres çubuğu aktif sekmenin URL'sini izler.
   $effect(() => {
@@ -141,6 +152,21 @@
       oninput={onInput}
       onkeydown={onKey}
     />
+    {#if web && !editing && app.config?.privacy.adblock}
+      {@const off = allowlisted}
+      <button
+        class="shield"
+        class:off
+        title={off ? t("adblock.off_here") : t("adblock.blocked", { n: tab?.blocked ?? 0 })}
+        onclick={(e) => {
+          e.preventDefault();
+          runAction("adblock.toggle_site");
+        }}
+      >
+        <Icon name="shield" size={13} />
+        {#if !off && (tab?.blocked ?? 0) > 0}<span>{tab!.blocked > 999 ? "999+" : tab!.blocked}</span>{/if}
+      </button>
+    {/if}
     {#if web && !editing}
       <button
         class="icon-btn mini star"
@@ -223,6 +249,27 @@
   }
   input::placeholder {
     color: var(--k-text-dim);
+  }
+  .shield {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #5ad1a0;
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+  }
+  .shield:hover {
+    background: var(--k-hover);
+  }
+  .shield.off {
+    color: var(--k-text-dim);
+    opacity: 0.6;
   }
   .star.on {
     color: var(--k-accent);

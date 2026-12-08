@@ -4,6 +4,7 @@
   import NavButtons from "./NavButtons.svelte";
   import AddressBar from "./AddressBar.svelte";
   import WorkspaceBar from "./WorkspaceBar.svelte";
+  import NetBadge from "./NetBadge.svelte";
   import { app } from "../lib/store.svelte";
   import { runAction } from "../lib/actions";
   import { t } from "../lib/i18n.svelte";
@@ -50,6 +51,7 @@
   <div class="bottom">
     <WorkspaceBar />
     <span class="spacer"></span>
+    <NetBadge />
     <button class="icon-btn" title={t("settings.open")} onclick={() => runAction("settings.open")}>
       <Icon name="settings" />
     </button>

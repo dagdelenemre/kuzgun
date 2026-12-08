@@ -136,6 +136,36 @@ export function registerBuiltins() {
   });
   A("settings.open", "settings", () => ipc.openConfigFile());
   A("bookmark.toggle", "star", () => toggleBookmark());
+
+  // Ağ modu (aktif çalışma alanı için)
+  for (const [mode, icon] of [["direct", "globe"], ["antidpi", "shield"], ["tor", "onion"], ["wireguard", "lock"], ["proxy", "plug"]] as const) {
+    register({
+      id: `net.${mode}`,
+      icon,
+      label: () => t("net.set", { mode: t(`net.mode.${mode}`) }),
+      run: () => ipc.workspaceSetNetwork(app.activeWorkspace, mode),
+    });
+  }
+  A("net.tor_identity", "refresh", () => ipc.torNewIdentity(app.activeWorkspace));
+  register({
+    id: "workspace.ephemeral",
+    icon: "clock",
+    label: () => t(app.workspace?.ephemeral ? "workspace.make_persistent" : "workspace.make_ephemeral"),
+    run: () => ipc.workspaceSetEphemeral(app.activeWorkspace, !app.workspace?.ephemeral),
+  });
+  register({
+    id: "adblock.toggle_site",
+    icon: "shield",
+    label: () => t("adblock.toggle_site"),
+    run: async () => {
+      const tab = cur();
+      if (tab && !isInternal(tab.url)) {
+        await ipc.adblockToggleSite(tab.url);
+        await ipc.tabReload(tab.id);
+      }
+    },
+  });
+  A("adblock.update", "download", () => ipc.adblockUpdate());
   A("history.open", "clock", () => openInternal(HISTORY_URL));
   A("bookmarks.open", "star", () => openInternal(BOOKMARKS_URL));
   A("settings.data_dir", "folder", () => ipc.openDataDir());

@@ -1,7 +1,7 @@
 // Rust çekirdeğiyle konuşan tek katman. Komut adları src-tauri/src/commands.rs ile eşleşir.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Bookmark, Config, HistoryEntry, ImportResult, Snapshot, Suggestion, Tab, Workspace } from "./types";
+import type { Bookmark, Config, HistoryEntry, ImportResult, NetMode, Snapshot, Suggestion, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
 export const ipc = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
@@ -61,6 +61,12 @@ export const ipc = {
   bookmarkIs: (url: string) => invoke<boolean>("bookmark_is", { url }),
   braveProfiles: () => invoke<[string, string][]>("brave_profiles"),
   importBrave: (profile?: string) => invoke<ImportResult>("import_brave", { profile: profile ?? null }),
+  workspaceSetNetwork: (id: string, mode: NetMode | "") => invoke<void>("workspace_set_network", { id, mode }),
+  workspaceSetEphemeral: (id: string, ephemeral: boolean) => invoke<void>("workspace_set_ephemeral", { id, ephemeral }),
+  torNewIdentity: (id: string) => invoke<void>("tor_new_identity", { id }),
+  netStatus: () => invoke<{ tor: TorStatus; wg: WgStatus }>("net_status"),
+  adblockToggleSite: (url: string) => invoke<boolean>("adblock_toggle_site", { url }),
+  adblockUpdate: () => invoke<void>("adblock_update"),
   applyBackdrop: (kind: string) => invoke<void>("apply_backdrop", { kind }),
   memoryStats: () => invoke<{ live: number; suspended: number; discarded: number }>("memory_stats"),
 };
