@@ -1,0 +1,84 @@
+// Kabuğun tek doğruluk kaynağı. Rust olayları buraya akar, bileşenler buradan okur.
+import { ipc, events } from "./ipc";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { setLanguage } from "./i18n.svelte";
+import { applyAppearance } from "./theme";
+import type { Config, PaletteItem, Snapshot, Tab, Workspace } from "./types";
+
+class AppStore {
+  config = $state<Config | null>(null);
+  workspaces = $state<Workspace[]>([]);
+  activeWorkspace = $state<string>("");
+  tabs = $state<Record<number, Tab>>({});
+  order = $state<Record<string, number[]>>({});
+  active = $state<Record<string, number | null>>({});
+  sidebarHidden = $state(false);
+  maximized = $state(false);
+  /** Adres çubuğuna odak isteği sayacı (her artışta odaklanır). */
+  focusAddress = $state(0);
+  /** Açık komut paleti (null = kapalı). */
+  palette = $state<{ items: PaletteItem[]; query: string } | null>(null);
+  /** Yer imi değişince artar; yıldız düğmesi ve kütüphane sayfası yeniden sorgular. */
+  bookmarksVersion = $state(0);
+
+  get workspace(): Workspace | undefined {
+    return this.workspaces.find((w) => w.id === this.activeWorkspace);
+  }
+  get tabList(): Tab[] {
+    return (this.order[this.activeWorkspace] ?? []).map((id) => this.tabs[id]).filter(Boolean);
+  }
+  get pinned(): Tab[] {
+    return this.tabList.filter((t) => t.pinned);
+  }
+  get unpinned(): Tab[] {
+    return this.tabList.filter((t) => !t.pinned);
+  }
+  get activeTab(): Tab | null {
+    const id = this.active[this.activeWorkspace];
+    return id != null ? (this.tabs[id] ?? null) : null;
+  }
+
+  private applySnapshot(s: Snapshot) {
+    this.workspaces = s.workspaces;
+    this.activeWorkspace = s.activeWorkspace;
+    this.tabs = Object.fromEntries(s.tabs.map((t) => [t.id, t]));
+    this.order = s.order;
+    this.active = s.active;
+  }
+
+  /** Durumu yükler ve Rust olaylarına abone olur; aboneliği bitiren fonksiyonları döndürür. */
+  async init(): Promise<UnlistenFn[]> {
+    const [cfg, snap] = await Promise.all([ipc.config(), ipc.snapshot()]);
+    this.setConfig(cfg);
+    this.applySnapshot(snap);
+
+    return Promise.all([
+      events.on<Config>("config-changed", (c) => this.setConfig(c)),
+      events.on<Snapshot>("snapshot", (s) => this.applySnapshot(s)),
+      events.on<Tab>("tab-updated", (t) => {
+        this.tabs[t.id] = t;
+      }),
+      events.on<{ id: number }>("tab-closed", ({ id }) => {
+        delete this.tabs[id];
+      }),
+      events.on<{ workspace: string; order: number[] }>("tab-order", ({ workspace, order }) => {
+        this.order[workspace] = order;
+      }),
+      events.on<{ workspace: string; tab: number | null; activeWorkspace: string }>("active-changed", (p) => {
+        this.active[p.workspace] = p.tab;
+        this.activeWorkspace = p.activeWorkspace;
+      }),
+      events.on<Workspace[]>("workspaces-changed", (w) => {
+        this.workspaces = w;
+      }),
+    ]);
+  }
+
+  setConfig(c: Config) {
+    this.config = c;
+    setLanguage(c.general.language);
+    applyAppearance(c);
+  }
+}
+
+export const app = new AppStore();

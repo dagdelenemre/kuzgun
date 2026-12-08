@@ -1,0 +1,20 @@
+/* Cam — varsayılan. Windows 11 Mica/Acrylic arka planının üstünde yarı saydam katmanlar. */
+:root {
+  --k-bg: #1c1d24;
+  --k-bg-translucent: rgba(20, 21, 28, 0.35);
+  --k-text: #eceef6;
+  --k-text-dim: #a2a5b8;
+  --k-border: rgba(255, 255, 255, 0.09);
+  --k-hover: rgba(255, 255, 255, 0.07);
+  --k-tab-active: rgba(255, 255, 255, 0.13);
+  --k-tab-active-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.18);
+  --k-pinned: rgba(255, 255, 255, 0.06);
+  --k-input: rgba(255, 255, 255, 0.07);
+  --k-input-hover: rgba(255, 255, 255, 0.1);
+  --k-input-focus: rgba(10, 10, 16, 0.45);
+  --k-content-bg: rgba(28, 29, 36, 0.7);
+  --k-content-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 10px 40px rgba(0, 0, 0, 0.3);
+  --k-popup: rgba(32, 33, 42, 0.97);
+  --k-popup-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 30px 90px rgba(0, 0, 0, 0.55);
+  --k-overlay-dim: rgba(5, 5, 10, 0.38);
+}

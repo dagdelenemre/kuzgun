@@ -1,0 +1,119 @@
+# ╭──────────────────────────────────────────────────────────────╮
+# │ Kuzgun ayar dosyası                                          │
+# │ Kaydettiğin an uygulanır; tarayıcıyı yeniden başlatman       │
+# │ gerekmez. Silinen anahtarlar varsayılan değerine döner.      │
+# ╰──────────────────────────────────────────────────────────────╯
+
+[general]
+language = "tr"                                  # tr | en
+search_engine = "https://duckduckgo.com/?q={}"   # {} = aranan metin
+homepage = "kuzgun:newtab"
+restore_session = true                           # açılışta sekmeleri geri yükle
+save_passwords = true                            # WebView2'nin dahili şifre kaydı
+autofill = true
+
+# Adres çubuğunda "anahtar sorgu" yazınca ilgili siteye gider: "gh tauri", "cve 2024-3094"
+[search.shortcuts]
+g = "https://www.google.com/search?q={}"
+ddg = "https://duckduckgo.com/?q={}"
+b = "https://search.brave.com/search?q={}"
+gh = "https://github.com/search?q={}&type=repositories"
+yt = "https://www.youtube.com/results?search_query={}"
+w = "https://tr.wikipedia.org/w/index.php?search={}"
+mdn = "https://developer.mozilla.org/search?q={}"
+rs = "https://docs.rs/releases/search?query={}"
+npm = "https://www.npmjs.com/search?q={}"
+so = "https://stackoverflow.com/search?q={}"
+cve = "https://www.cve.org/CVERecord/SearchResults?query={}"
+nvd = "https://nvd.nist.gov/vuln/search/results?query={}"
+edb = "https://www.exploit-db.com/search?q={}"
+shodan = "https://www.shodan.io/search?query={}"
+crt = "https://crt.sh/?q={}"
+vt = "https://www.virustotal.com/gui/search/{}"
+gtfo = "https://gtfobins.github.io/gtfobins/{}/"
+
+[appearance]
+theme = "glass"            # glass | terminal | minimal | themes/ klasöründeki <ad>.css
+backdrop = "mica"          # mica | acrylic | tabbed | none (pencere arka plan efekti)
+accent = "#7c8cff"
+radius = 10                # arayüz köşe yuvarlaklığı (px)
+content_radius = 10        # sayfa alanının köşe yuvarlaklığı (px, 0 = köşeli)
+font_family = "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+font_size = 13
+density = "comfortable"    # compact | comfortable
+animations = true
+custom_css = ""            # kabuğa eklenecek serbest CSS
+
+[layout]
+tabs = "vertical"          # vertical | horizontal
+sidebar_position = "left"  # left | right (dikey modda)
+sidebar_width = 260
+content_margin = 8         # sayfa alanının kenar boşluğu (px)
+show_nav_buttons = true
+show_address_bar = true
+
+[performance]
+# Arka plandaki sekme bu süre sonra uyutulur (işlemci ~0, bellek korunur). 0 = kapalı
+suspend_after_secs = 300
+# Bu süre sonra sekme tamamen bellekten atılır, tıklayınca yeniden yüklenir. 0 = kapalı
+discard_after_secs = 1800
+low_memory_background = true   # arka plandaki sekmelere düşük bellek hedefi uygula
+keep_audible_awake = true      # ses çalan sekmeleri uyutma
+
+[newtab]
+show_clock = true
+shortcuts = [
+  { name = "GitHub", url = "https://github.com" },
+  { name = "HackTricks", url = "https://book.hacktricks.wiki" },
+  { name = "TryHackMe", url = "https://tryhackme.com" },
+  { name = "CyberChef", url = "https://gchq.github.io/CyberChef/" },
+]
+
+# Kısayollar: "tuş" = "eylem". Bir kısayolu kaldırmak için değerini "" yap.
+# Tüm eylemlerin listesi komut paletinde (Ctrl+K) görünür.
+[keybindings]
+"ctrl+t" = "tab.new"
+"ctrl+w" = "tab.close"
+"ctrl+f4" = "tab.close"
+"ctrl+shift+t" = "tab.reopen"
+"ctrl+tab" = "tab.next"
+"ctrl+pagedown" = "tab.next"
+"ctrl+shift+tab" = "tab.prev"
+"ctrl+pageup" = "tab.prev"
+"ctrl+1" = "tab.goto.1"
+"ctrl+2" = "tab.goto.2"
+"ctrl+3" = "tab.goto.3"
+"ctrl+4" = "tab.goto.4"
+"ctrl+5" = "tab.goto.5"
+"ctrl+6" = "tab.goto.6"
+"ctrl+7" = "tab.goto.7"
+"ctrl+8" = "tab.goto.8"
+"ctrl+9" = "tab.last"
+"ctrl+shift+d" = "tab.duplicate"
+"ctrl+shift+m" = "tab.mute"
+"ctrl+r" = "tab.reload"
+"f5" = "tab.reload"
+"ctrl+shift+r" = "tab.hard_reload"
+"ctrl+f5" = "tab.hard_reload"
+"alt+left" = "nav.back"
+"alt+right" = "nav.forward"
+"ctrl+l" = "address.focus"
+"alt+d" = "address.focus"
+"f6" = "address.focus"
+"ctrl+k" = "palette.open"
+"ctrl+shift+p" = "palette.open"
+"ctrl+b" = "sidebar.toggle"
+"ctrl+alt+1" = "workspace.goto.1"
+"ctrl+alt+2" = "workspace.goto.2"
+"ctrl+alt+3" = "workspace.goto.3"
+"ctrl+alt+4" = "workspace.goto.4"
+"ctrl+alt+5" = "workspace.goto.5"
+"ctrl+alt+up" = "workspace.prev"
+"ctrl+alt+down" = "workspace.next"
+"ctrl+shift+n" = "workspace.new"
+"ctrl+," = "settings.open"
+"ctrl+d" = "bookmark.toggle"
+"ctrl+h" = "history.open"
+"ctrl+shift+o" = "bookmarks.open"
+"ctrl+shift+i" = "devtools.open"
+"f12" = "devtools.open"

@@ -1,0 +1,183 @@
+mod browser;
+mod commands;
+mod config;
+mod keys;
+mod store;
+mod webview;
+
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::window::{Effect, EffectsBuilder};
+use tauri::{LogicalPosition, Manager, RunEvent, WebviewBuilder, WebviewUrl, Window, WindowEvent};
+
+/// Kabuk ve katman webview'leri yalnızca uygulamanın kendi sayfalarında kalabilir.
+pub fn is_app_url(url: &tauri::Url) -> bool {
+    matches!(url.scheme(), "tauri" | "ipc")
+        || matches!(url.host_str(), Some("localhost" | "tauri.localhost" | "127.0.0.1"))
+}
+
+pub fn apply_backdrop(win: &Window, kind: &str) {
+    let effect = match kind {
+        "mica" => Some(Effect::Mica),
+        "acrylic" => Some(Effect::Acrylic),
+        "tabbed" => Some(Effect::Tabbed),
+        _ => None,
+    };
+    let _ = match effect {
+        Some(e) => win.set_effects(EffectsBuilder::new().effect(e).build()),
+        None => win.set_effects(None),
+    };
+}
+
+struct WatcherHolder(#[allow(dead_code)] Mutex<Option<notify::RecommendedWatcher>>);
+
+fn reload_config(app: &tauri::AppHandle) {
+    browser::dispatch(app, |b| {
+        use tauri::Emitter;
+        match std::fs::read_to_string(b.paths.config_file()).map_err(|e| e.to_string()).and_then(|t| config::parse(&t)) {
+            Ok(cfg) => b.apply_config(cfg),
+            Err(e) => {
+                eprintln!("[kuzgun] config.toml hatalı: {e}");
+                let _ = b.app.emit("config-error", e);
+            }
+        }
+    });
+}
+
+fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher};
+    let handle = app.clone();
+    let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(ev) = res else { return };
+        let relevant = ev.paths.iter().any(|p| {
+            p.file_name().is_some_and(|n| n == "config.toml") || p.extension().is_some_and(|e| e == "css")
+        });
+        if relevant {
+            reload_config(&handle);
+        }
+    })
+    .ok()?;
+    w.watch(&paths.config_dir, RecursiveMode::NonRecursive).ok()?;
+    let _ = w.watch(&paths.themes_dir(), RecursiveMode::NonRecursive);
+    Some(w)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let paths = config::Paths {
+                config_dir: app.path().app_config_dir()?,
+                data_dir: app.path().app_local_data_dir()?,
+            };
+            let (cfg, cfg_err) = config::load(&paths);
+            std::fs::create_dir_all(&paths.data_dir)?;
+            let db = store::open(&paths.data_dir.join("kuzgun.db"))?;
+            app.manage(store::Store::new(db));
+            if let Some(e) = cfg_err {
+                eprintln!("[kuzgun] config.toml okunamadı, varsayılanlar kullanılıyor: {e}");
+            }
+            keys::set_bindings(cfg.keybindings.iter());
+
+            let win = tauri::window::WindowBuilder::new(app, "main")
+                .title("Kuzgun")
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(560.0, 360.0)
+                .decorations(false)
+                .transparent(true)
+                .build()?;
+            apply_backdrop(&win, &cfg.appearance.backdrop);
+
+            let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
+            let shell = WebviewBuilder::new("shell", WebviewUrl::App("index.html".into()))
+                .transparent(true)
+                .auto_resize()
+                .disable_drag_drop_handler()
+                .on_navigation(is_app_url);
+            win.add_child(shell, LogicalPosition::new(0.0, 0.0), size)?;
+
+            let hwnd = win.hwnd()?;
+            let host = webview::create_host(hwnd)?;
+            let watcher = start_watcher(&handle, &paths);
+            app.manage(WatcherHolder(Mutex::new(watcher)));
+
+            browser::install(browser::Browser::new(handle.clone(), paths, cfg, hwnd, host));
+            browser::with(|b| b.start());
+
+            let wh = handle.clone();
+            let w2 = win.clone();
+            win.on_window_event(move |e| match e {
+                WindowEvent::Moved(_) => browser::dispatch(&wh, |b| b.on_window_moved()),
+                WindowEvent::Focused(true) => browser::dispatch(&wh, |b| b.on_window_focused()),
+                WindowEvent::Resized(_) => {
+                    let min = w2.is_minimized().unwrap_or(false);
+                    browser::dispatch(&wh, move |b| b.on_window_resized(min));
+                }
+                _ => {}
+            });
+
+            // Sekme uyutma + oturum kaydı zamanlayıcısı.
+            let th = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(10));
+                browser::dispatch(&th, |b| b.tick());
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_snapshot,
+            commands::get_config,
+            commands::config_set,
+            commands::config_open_file,
+            commands::open_data_dir,
+            commands::read_user_theme,
+            commands::list_user_themes,
+            commands::apply_backdrop,
+            commands::memory_stats,
+            commands::tab_create,
+            commands::tab_close,
+            commands::tab_reopen,
+            commands::tab_activate,
+            commands::tab_navigate,
+            commands::tab_back,
+            commands::tab_forward,
+            commands::tab_reload,
+            commands::tab_stop,
+            commands::tab_move,
+            commands::tab_pin,
+            commands::tab_mute,
+            commands::tab_duplicate,
+            commands::tab_devtools,
+            commands::tab_zoom,
+            commands::tab_suspend,
+            commands::workspace_create,
+            commands::workspace_update,
+            commands::workspace_delete,
+            commands::workspace_activate,
+            commands::set_content_bounds,
+            commands::focus_content,
+            commands::focus_shell,
+            commands::content_capture,
+            commands::content_set_frozen,
+            commands::suggest,
+            commands::history_list,
+            commands::history_delete,
+            commands::history_clear,
+            commands::bookmark_list,
+            commands::bookmark_add,
+            commands::bookmark_remove,
+            commands::bookmark_is,
+            commands::brave_profiles,
+            commands::import_brave,
+        ])
+        .build(tauri::generate_context!())
+        .expect("Kuzgun başlatılamadı");
+
+    app.run(|_, event| {
+        if let RunEvent::Exit = event {
+            browser::with(|b| b.shutdown());
+        }
+    });
+}

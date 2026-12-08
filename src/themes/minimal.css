@@ -1,0 +1,43 @@
+/* Minimal — sistemin açık/koyu tercihini izler, düz renkler. */
+:root {
+  --k-bg: #f4f4f6;
+  --k-bg-translucent: #f4f4f6;
+  --k-text: #1d1d22;
+  --k-text-dim: #6b6c76;
+  --k-border: rgba(0, 0, 0, 0.09);
+  --k-hover: rgba(0, 0, 0, 0.05);
+  --k-tab-active: #ffffff;
+  --k-tab-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  --k-pinned: rgba(0, 0, 0, 0.04);
+  --k-input: rgba(0, 0, 0, 0.05);
+  --k-input-hover: rgba(0, 0, 0, 0.07);
+  --k-input-focus: #ffffff;
+  --k-content-bg: #ffffff;
+  --k-content-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --k-float-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  --k-popup: #ffffff;
+  --k-popup-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 24px 70px rgba(0, 0, 0, 0.2);
+  --k-overlay-dim: rgba(0, 0, 0, 0.18);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --k-bg: #18181b;
+    --k-bg-translucent: #18181b;
+    --k-text: #ececf0;
+    --k-text-dim: #8e8e99;
+    --k-border: rgba(255, 255, 255, 0.08);
+    --k-hover: rgba(255, 255, 255, 0.05);
+    --k-tab-active: #27272c;
+    --k-tab-active-shadow: none;
+    --k-pinned: rgba(255, 255, 255, 0.04);
+    --k-input: rgba(255, 255, 255, 0.05);
+    --k-input-hover: rgba(255, 255, 255, 0.07);
+    --k-input-focus: #101012;
+    --k-content-bg: #1f1f23;
+    --k-content-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --k-popup: #222226;
+    --k-overlay-dim: rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}

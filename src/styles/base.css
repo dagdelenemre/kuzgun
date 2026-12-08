@@ -1,0 +1,120 @@
+/*
+ * Temel stil. Renkler ve ölçüler tamamen CSS değişkenleriyle tanımlanır;
+ * temalar (src/themes/*.css veya %APPDATA%/Kuzgun/themes/*.css) bunları ezer.
+ * Kullanılabilir değişkenlerin listesi docs/TEMALAR.md'de.
+ */
+:root {
+  --k-accent: #7c8cff;
+  --k-radius: 10px;
+  --k-content-radius: 10px;
+  --k-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --k-font-size: 13px;
+  --k-sidebar-width: 260px;
+  --k-content-margin: 8px;
+
+  --k-bg: #1b1c22;
+  --k-sidebar: transparent;
+  --k-surface: #24252d;
+  --k-text: #e9e9ef;
+  --k-text-dim: #9a9cab;
+  --k-border: rgba(255, 255, 255, 0.08);
+  --k-hover: rgba(255, 255, 255, 0.06);
+  --k-tab-active: rgba(255, 255, 255, 0.1);
+  --k-tab-active-shadow: none;
+  --k-pinned: rgba(255, 255, 255, 0.05);
+  --k-input: rgba(255, 255, 255, 0.06);
+  --k-input-hover: rgba(255, 255, 255, 0.09);
+  --k-input-focus: rgba(0, 0, 0, 0.25);
+  --k-content-bg: #202128;
+  --k-content-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 30px rgba(0, 0, 0, 0.25);
+  --k-float-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  --k-popup: #23242c;
+  --k-popup-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  --k-overlay-dim: rgba(0, 0, 0, 0.35);
+
+  --k-tab-height: 34px;
+  --k-control-height: 32px;
+  --k-anim: 140ms ease;
+
+  color-scheme: dark;
+}
+
+:root[data-density="compact"] {
+  --k-tab-height: 28px;
+  --k-control-height: 28px;
+}
+:root[data-animations="false"] {
+  --k-anim: 0ms;
+}
+:root[data-animations="false"] *,
+:root[data-animations="false"] *::before,
+:root[data-animations="false"] *::after {
+  animation-duration: 0ms !important;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--k-font);
+  font-size: var(--k-font-size);
+  color: var(--k-text);
+  /* Pencere arka plan efekti (Mica/Acrylic) etkinse kabuk şeffaf olur. */
+  background: var(--k-bg);
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-view="shell"]:not([data-backdrop="none"]) body {
+  background: var(--k-bg-translucent, transparent);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: calc(var(--k-radius) * 0.8);
+  background: transparent;
+  color: var(--k-text-dim);
+  transition: background var(--k-anim), color var(--k-anim);
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--k-hover);
+  color: var(--k-text);
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+.icon-btn.mini {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--k-border);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--k-accent) 40%, transparent);
+}

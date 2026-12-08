@@ -1,0 +1,25 @@
+/* Terminal — düz koyu, keskin hatlar, monospace. */
+:root {
+  --k-font: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --k-radius: 3px !important;
+  --k-content-radius: 2px !important;
+  --k-accent: #39ff88 !important;
+  --k-bg: #0b0d0c;
+  --k-bg-translucent: #0b0d0c;
+  --k-text: #d4f5e0;
+  --k-text-dim: #6f8f7b;
+  --k-border: #1d2b22;
+  --k-hover: #13201a;
+  --k-tab-active: #17281f;
+  --k-tab-active-shadow: inset 2px 0 0 var(--k-accent);
+  --k-pinned: #101914;
+  --k-input: #0f1512;
+  --k-input-hover: #131c17;
+  --k-input-focus: #050706;
+  --k-content-bg: #0b0d0c;
+  --k-content-shadow: 0 0 0 1px #1d2b22;
+  --k-float-shadow: none;
+  --k-popup: #0d110f;
+  --k-popup-shadow: 0 0 0 1px #24402f, 0 20px 60px rgba(0, 0, 0, 0.7);
+  --k-overlay-dim: rgba(0, 0, 0, 0.55);
+}
