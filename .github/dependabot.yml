@@ -1,16 +1,32 @@
 version: 2
+# Küçük (minor/patch) güncellemeler ekosistem başına tek PR'da toplanır; büyük sürümler ayrı gelir.
+# Tauri paketleri birlikte güncellenmeli (Rust tarafı ve @tauri-apps/api aynı ana.ara sürümde olmalı),
+# bu yüzden ayrı grupta.
 updates:
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      kucuk-guncellemeler:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      kucuk-guncellemeler:
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
