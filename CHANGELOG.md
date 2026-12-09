@@ -2,7 +2,7 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
-## [Yayımlanmadı]
+## [0.2.1] — 2026-12-10
 
 ### Değişti
 - **Kali artık ayrı bir sayfa değil, sayfanın sağına ya da altına yapışan bir panel** (`Ctrl+Shift+K`, kenar çubuğunda
@@ -34,4 +34,5 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [0.1.0]
 İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
 
+[0.2.1]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.0
