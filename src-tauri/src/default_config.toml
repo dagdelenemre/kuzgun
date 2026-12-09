@@ -12,6 +12,13 @@ restore_session = true                           # açılışta sekmeleri geri y
 save_passwords = true                            # WebView2'nin dahili şifre kaydı
 autofill = true
 
+[updates]
+# Yeni sürüm denetimi. Sürümler imzalıdır; imzası tutmayan paket kurulmaz.
+# endpoint: sürüm bilgisinin (latest.json) adresi, örn. GitHub Releases:
+#   "https://github.com/KULLANICI/kuzgun/releases/latest/download/latest.json"
+auto_check = true
+endpoint = ""
+
 [search]
 # Tor modundaki alanlarda arama: .onion adresi Tor ağından hiç çıkmaz (çıkış düğümü yok, daha hızlı ve
 # doğrulama ekranı çıkmaz). Boş bırakılırsa normal arama motoru kullanılır.

@@ -11,8 +11,22 @@ Gereksinimler: Rust 1.92+ (Tor istemcisi Arti için), Node 22+, pnpm, WebView2 R
 ```powershell
 pnpm install
 pnpm tauri dev      # geliştirme
-pnpm tauri build    # kurulum dosyası (NSIS)
+.\scripts\release.ps1 -BaseUrl "https://…/v0.2.0"   # imzalı kurulum + latest.json (release\ klasörü)
 ```
+
+`createUpdaterArtifacts` açık olduğu için kurulum paketi imza anahtarıyla üretilir; düz `pnpm tauri build` anahtar
+olmadan hata verir, `scripts/release.ps1` kullan. Anahtar depoda değil: `%USERPROFILE%\.tauri\kuzgun-updater.key`
+(yedekle; kaybolursa kurulu sürümler yeni paketleri kabul etmez). Anahtarsız hızlı derleme: `pnpm tauri build --no-bundle`.
+
+**Yalıtılmış profil / taşınabilir kullanım:** `KUZGUN_PROFILE_DIR=C:\yol` ayarlanırsa config ve veriler o klasörde tutulur
+(ör. test ya da USB'den kullanım). Aynı profili kullanan ikinci bir Kuzgun açılmaz, var olan pencere öne gelir.
+
+## Otomatik güncelleme
+Ayarlar → Genel → Güncellemeler. `[updates].endpoint` bir `latest.json` adresini (https) gösterir; ör. GitHub Releases'ta
+`https://github.com/KULLANICI/kuzgun/releases/latest/download/latest.json`. Açılışta denetlenir ve yalnızca **bildirilir**;
+"Kur ve yeniden başlat" ile indirilir, imzası doğrulanır, sessiz kurulumla güncellenip yeniden açılır.
+Yeni sürüm yayınlamak: sürüm numarasını (`tauri.conf.json`, `Cargo.toml`, `package.json`) artır, `scripts/release.ps1`
+çalıştır, `release\` içindeki üç dosyayı sürüm sayfasına yükle.
 
 ## Şu an neler var (1. aşama, çekirdek)
 - Dikey veya yatay sekmeler (`Ctrl+K` → "Dikey / yatay sekmeler"), kenar çubuğu sağda ya da solda
@@ -35,11 +49,11 @@ yeni yoldan yeniden kurulur. Seçilen yol çalışmazsa bağlantı **başarısı
 
 | Mod | Ne yapar |
 |---|---|
-| Doğrudan | Normal bağlantı; DNS şifreli (DoH), ISS'nin DNS'i kullanılmaz |
+| Doğrudan | Normal bağlantı. `fast_direct = true` (varsayılan): yerel proxy atlanır, Chromium'un kendi ağ yığını (QUIC, HTTP/3) kullanılır, en hızlısı; DNS'i sistem çözer — gizlilik için Windows'ta DNS şifrelemesini aç. `false`: DNS şifreli (DoH) ve yerel proxy'den |
 | Anti-DPI | TLS ClientHello alan adının ortasından iki TLS kaydına ve iki TCP segmentine bölünür (SNI tabanlı engellemeyi aşar) |
-| Tor | Gömülü Arti istemcisi; .onion siteleri açılır; alanlar ayrı devre kullanır; `Ctrl+Shift+U` yeni kimlik |
+| Tor | Gömülü Arti istemcisi; .onion siteleri açılır; alanlar ayrı devre kullanır; `Ctrl+Shift+U` yeni kimlik. Aramalar DuckDuckGo'nun .onion adresine gider (`search.tor_engine`): çıkış düğümü ve doğrulama ekranı olmadan |
 | WireGuard | `network.wireguard_config` içindeki .conf ile kullanıcı alanında tünel; DNS de tünelden |
-| Proxy | `network.upstream_proxy` (ör. Burp: `http://127.0.0.1:8080`, veya `socks5://…`) |
+| Proxy | `network.upstream_proxy` (ör. Burp: `http://127.0.0.1:8080`, veya `socks5://…`). Burp/ZAP **açık olmalı**; değilse sayfa açılmaz, bildirim çıkar ve rozet kırmızı yanar |
 
 Diğer korumalar:
 - **Reklam/izleyici engelleme:** Brave'in adblock-rust motoru + EasyList, EasyPrivacy, uBlock listeleri. Adres çubuğundaki kalkan engellenen istek sayısını gösterir; tıklayınca o sitede kapatır/açar.
@@ -48,6 +62,10 @@ Diğer korumalar:
 - **İzleyici önleme:** WebView2'nin "katı" (strict) izleme önleme düzeyi.
 - **Yerel veri şifreleme:** geçmiş, yer imleri ve oturum diskte DPAPI ile şifreli (`kuzgun.db.enc`, `session.json.enc`).
 - **Geçici alanlar:** `Ctrl+K` → "Bu alanı geçici yap": geçmiş tutulmaz, sekmeler hatırlanmaz, çerez ve önbellek her açılışta silinir.
+
+**Hız:** proxy'li modlarda alan başına 4 yerel SOCKS portu ve bir PAC betiği kullanılır; Chromium'un "proxy başına
+32 bağlantı" sınırı böylece kalkar. Tor doğası gereği yavaştır (trafik 3 düğümden geçer); ilk açılışta devre kurulumu
+birkaç saniye sürer.
 
 **Dürüst sınırlar:** Tor modu IP adresini gizler ama Tor Browser'ın anonimliğini sağlamaz (Chromium parmak izi tek tipleştirilemez).
 Yerel SOCKS portları yalnızca 127.0.0.1'e açıktır, ama aynı bilgisayardaki başka bir program da bunlara bağlanabilir.

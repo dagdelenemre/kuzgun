@@ -19,6 +19,7 @@ pub struct Config {
     pub privacy: Privacy,
     pub extensions: Extensions,
     pub plugins: Plugins,
+    pub updates: Updates,
     pub keybindings: BTreeMap<String, String>,
 }
 
@@ -78,6 +79,14 @@ pub struct General {
     pub restore_session: bool,
     pub save_passwords: bool,
     pub autofill: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Updates {
+    /// Açılışta yeni sürümü denetle (yalnızca bildirir; kurulum kullanıcı onayıyla).
+    pub auto_check: bool,
+    /// latest.json adresi (https). Boşsa güncelleme denetlenmez.
+    pub endpoint: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

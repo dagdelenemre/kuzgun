@@ -5,6 +5,7 @@ mod config;
 mod crypto;
 mod ext;
 mod instance;
+mod updater;
 mod net;
 mod keys;
 mod split;
@@ -85,6 +86,7 @@ fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             // KUZGUN_PROFILE_DIR: tüm veriyi tek klasörde tutan ayrı profil (taşınabilir kullanım, testler).
@@ -178,6 +180,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            updater::update_check,
+            updater::update_install,
             commands::get_snapshot,
             commands::get_config,
             commands::config_set,

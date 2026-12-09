@@ -129,6 +129,7 @@ export interface Config {
     autofill: boolean;
   };
   search: { tor_engine: string; shortcuts: Record<string, string> };
+  updates: { auto_check: boolean; endpoint: string };
   appearance: {
     theme: string;
     backdrop: "mica" | "acrylic" | "tabbed" | "none";

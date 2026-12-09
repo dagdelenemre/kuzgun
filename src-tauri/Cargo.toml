@@ -1,6 +1,6 @@
 [package]
 name = "kuzgun"
-version = "0.1.0"
+version = "0.2.0"
 description = "Kuzgun — hafif, özelleştirilebilir, güvenlik odaklı tarayıcı"
 authors = ["Kuzgun katkıcıları"]
 license = "MPL-2.0"
@@ -34,6 +34,7 @@ futures = "0.3"
 boringtun = { version = "0.7", default-features = false }
 smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp"] }
 rand = "0.9"
+tauri-plugin-updater = "2.14.1"
 
 [target.'cfg(windows)'.dependencies]
 # Tauri/wry ile aynı sürümler: tek kopya derlenir.

@@ -10,6 +10,7 @@
   import { allActions, themeNames } from "../lib/actions";
   import { comboFromEvent, normalizeCombo } from "../lib/keys";
   import logo from "../assets/logo.svg";
+  import { updates, updateErrorText } from "../lib/update.svelte";
 
   const SECTIONS = ["appearance", "layout", "general", "performance", "network", "privacy", "extensions", "plugins", "keys"] as const;
   type Section = (typeof SECTIONS)[number];
@@ -179,6 +180,29 @@
       {@render toggle("general.save_passwords", cfg.general.save_passwords, t("settings.passwords"))}
       {@render toggle("general.autofill", cfg.general.autofill, t("settings.autofill"))}
       {@render toggle("newtab.show_clock", cfg.newtab.show_clock, t("settings.clock"))}
+      <h3 class="sub">{t("update.title")}</h3>
+      <div class="row">
+        <span class="lbl">
+          {t("update.status")}
+          <small>
+            {#if updates.state === "checking"}{t("update.checking")}
+            {:else if updates.state === "none"}{t("update.none", { v: updates.current })}
+            {:else if updates.state === "available"}{t("update.available", { v: updates.version })}
+            {:else if updates.state === "installing"}{t("update.installing", { p: Math.round(updates.progress * 100) })}
+            {:else if updates.state === "error"}{updateErrorText(updates.error)}
+            {:else}{t("update.idle")}{/if}
+          </small>
+        </span>
+        <span class="btns">
+          {#if updates.state === "available"}
+            <button class="mini primary" onclick={() => updates.install()}>{t("update.install")}</button>
+          {/if}
+          <button class="mini" disabled={updates.state === "checking" || updates.state === "installing"} onclick={() => updates.check()}>{t("update.check")}</button>
+        </span>
+      </div>
+      {#if updates.state === "available" && updates.notes}<pre class="notes">{updates.notes}</pre>{/if}
+      {@render toggle("updates.auto_check", cfg.updates.auto_check, t("update.auto"), t("update.auto_hint"))}
+      {@render text("updates.endpoint", cfg.updates.endpoint, t("update.endpoint"), "https://…/latest.json")}
     {:else if section === "performance"}
       <h3>{t("settings.s.performance")}</h3>
       {@render choice("performance.suspend_after_secs", String(cfg.performance.suspend_after_secs), t("settings.suspend"), [["0", t("settings.off")], ["60", "1 dk"], ["300", "5 dk"], ["900", "15 dk"], ["1800", "30 dk"]])}
@@ -339,6 +363,27 @@
     font-family: "Cascadia Code", Consolas, monospace;
     font-size: 0.9em;
     resize: vertical;
+  }
+  h3.sub {
+    margin-top: 26px;
+  }
+  .btns {
+    display: flex;
+    gap: 6px;
+  }
+  .mini.primary {
+    background: var(--k-accent);
+    color: #fff;
+  }
+  .notes {
+    margin: 6px 0;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--k-input);
+    white-space: pre-wrap;
+    font-size: 0.85em;
+    max-height: 160px;
+    overflow: auto;
   }
   .txt.num {
     min-width: 0;

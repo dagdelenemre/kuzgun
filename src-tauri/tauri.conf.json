@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Kuzgun",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "dev.kuzgun.browser",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -45,6 +45,15 @@
         "installerIcon": "icons/icon.ico",
         "sidebarImage": "installer/sidebar.bmp",
         "headerImage": "installer/header.bmp"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyOEVCMjdDODQwRDExNUQKUldSZEVRMkVmTEtPTXNCYTdQYnh1dll4YlpjbjZVa1J6YlN2c0VPRkM4NzNSVTU5UEY5RXMzZkcK",
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

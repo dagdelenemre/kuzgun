@@ -3,6 +3,7 @@ import { ipc, events } from "./ipc";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { setLanguage, t } from "./i18n.svelte";
 import { notify } from "./notify.svelte";
+import { scheduleStartupCheck } from "./update.svelte";
 import { applyAppearance } from "./theme";
 import type { Config, NetMode, PaletteItem, Snapshot, Split, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
@@ -74,6 +75,7 @@ class AppStore {
   async init(): Promise<UnlistenFn[]> {
     const [cfg, snap, net] = await Promise.all([ipc.config(), ipc.snapshot(), ipc.netStatus()]);
     this.setConfig(cfg);
+    scheduleStartupCheck(cfg);
     this.applySnapshot(snap);
     this.tor = net.tor;
     this.wg = net.wg;

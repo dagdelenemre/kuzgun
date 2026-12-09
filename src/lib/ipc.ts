@@ -5,6 +5,9 @@ import type { Bookmark, Config, ExtInfo, PluginInfo, Shot, UserScript, HeaderRul
 
 export const ipc = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
+  updateCheck: () =>
+    invoke<{ current: string; available: { version: string; notes: string | null; date: string | null } | null }>("update_check"),
+  updateInstall: () => invoke<void>("update_install"),
   config: () => invoke<Config>("get_config"),
   setConfigValue: (path: string, value: unknown) => invoke<void>("config_set", { path, value }),
   openConfigFile: () => invoke<void>("config_open_file"),
