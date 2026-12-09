@@ -289,6 +289,11 @@ const tr = {
   "plugins.restart": "Kapatılan modül tarayıcı yeniden başlatılınca tamamen durur.",
   "plugins.running": "çalışıyor",
   "plugins.none": "Modül yok. Klasörü açınca örnek bir modül oluşturulur.",
+  "net.err_proxy": "Proxy'ye bağlanılamadı ({target}). Burp/ZAP açık mı? Adres: araç paneli → Kurallar",
+  "net.err_tor": "Tor bağlantısı başarısız: {message}",
+  "net.err_wg": "WireGuard bağlantısı başarısız: {message}",
+  "settings.fast_direct": "Hızlı doğrudan bağlantı",
+  "settings.fast_direct_hint": "Doğrudan modda yerel proxy atlanır (en hızlısı). DNS'i sistem çözer: Windows'ta DNS şifrelemesini aç ya da bunu kapat.",
   "memory.stats": "{live} canlı · {suspended} uyuyor · {discarded} atıldı",
 } as const;
 

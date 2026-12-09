@@ -34,7 +34,7 @@ const LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1
  *  - "gh tauri" gibi kısayol anahtar kelimeleri → config.search.shortcuts.
  *  - Geri kalan her şey arama motoruna gider.
  */
-export function resolveInput(raw: string, cfg: Config | null): string {
+export function resolveInput(raw: string, cfg: Config | null, mode?: string): string {
   const input = raw.trim();
   if (!input) return NEWTAB_URL;
   if (SCHEMES.test(input)) return input;
@@ -51,7 +51,9 @@ export function resolveInput(raw: string, cfg: Config | null): string {
     if (tpl) return tpl.replace("{}", encodeURIComponent(input.slice(sp + 1).trim()));
   }
 
-  const engine = cfg?.general.search_engine ?? "https://duckduckgo.com/?q={}";
+  // Tor modunda .onion arama motoru: istek Tor ağından çıkmaz.
+  const torEngine = mode === "tor" ? cfg?.search.tor_engine : "";
+  const engine = torEngine || cfg?.general.search_engine || "https://duckduckgo.com/?q={}";
   return engine.replace("{}", encodeURIComponent(input));
 }
 

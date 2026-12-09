@@ -12,6 +12,11 @@ restore_session = true                           # açılışta sekmeleri geri y
 save_passwords = true                            # WebView2'nin dahili şifre kaydı
 autofill = true
 
+[search]
+# Tor modundaki alanlarda arama: .onion adresi Tor ağından hiç çıkmaz (çıkış düğümü yok, daha hızlı ve
+# doğrulama ekranı çıkmaz). Boş bırakılırsa normal arama motoru kullanılır.
+tor_engine = "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/?q={}"
+
 # Adres çubuğunda "anahtar sorgu" yazınca ilgili siteye gider: "gh tauri", "cve 2024-3094"
 [search.shortcuts]
 g = "https://www.google.com/search?q={}"
@@ -64,7 +69,10 @@ keep_audible_awake = true      # ses çalan sekmeleri uyutma
 # Mod alan başına seçilir (komut paleti → "Ağ: …"), tarayıcıyı yeniden başlatmak gerekmez.
 [network]
 default_mode = "direct"        # yeni alanların modu: direct | antidpi | tor | wireguard | proxy
-doh = true                     # DNS'i şifreli (DNS-over-HTTPS) çöz; ISS'nin DNS'i hiç kullanılmaz
+# Hızlı doğrudan: "direct" modunda sekmeler yerel proxy'yi atlar (QUIC açık, bağlantı sınırı yok, en hızlısı).
+# DNS'i sistem çözer: gizlilik için Windows Ayarlar → Ağ → DNS şifrelemesi'ni (DoH) aç ya da bunu false yap.
+fast_direct = true
+doh = true                     # proxy'li modlarda DNS'i şifreli (DNS-over-HTTPS) çöz; ISS'nin DNS'i kullanılmaz
 doh_servers = ["https://1.1.1.1/dns-query", "https://9.9.9.9/dns-query"]
 antidpi_method = "tlsrec+split" # tlsrec | split | tlsrec+split
 upstream_proxy = "http://127.0.0.1:8080"   # "proxy" modu için (Burp Suite / ZAP / socks5://…)

@@ -78,7 +78,7 @@ async function toggleBookmark() {
 }
 
 export function openInput(input: string, newTab: boolean) {
-  const url = resolveInput(input, app.config);
+  const url = resolveInput(input, app.config, app.netMode);
   const tab = cur();
   if (!newTab && tab) return ipc.tabNavigate(tab.id, url);
   return ipc.tabCreate(url, { activate: true });

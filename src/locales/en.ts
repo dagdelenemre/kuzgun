@@ -290,6 +290,11 @@ const en: Dict = {
   "plugins.restart": "A disabled module fully stops after restarting the browser.",
   "plugins.running": "running",
   "plugins.none": "No modules. Opening the folder creates an example module.",
+  "net.err_proxy": "Could not reach the proxy ({target}). Is Burp/ZAP running? Address: tools panel → Rules",
+  "net.err_tor": "Tor connection failed: {message}",
+  "net.err_wg": "WireGuard connection failed: {message}",
+  "settings.fast_direct": "Fast direct connection",
+  "settings.fast_direct_hint": "In direct mode the local proxy is skipped (fastest). DNS is resolved by the system: enable Windows DNS encryption or turn this off.",
   "memory.stats": "{live} live · {suspended} sleeping · {discarded} discarded",
 };
 

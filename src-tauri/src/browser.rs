@@ -253,6 +253,9 @@ pub struct Browser {
     fp_seeds: HashMap<String, u32>,
     last_blocked_emit: HashMap<u64, Instant>,
     cdp_subs: HashMap<u64, CdpSub>,
+    /// Alan ortamı doğrudan (proxy'siz) mı kuruldu?
+    env_native: HashMap<String, bool>,
+    env_retries: HashMap<String, u32>,
     /// Eklentileri profiline kurulmuş çalışma alanları (bu oturumda).
     ext_synced: std::collections::HashSet<String>,
     /// Alan başına bölünmüş görünüm.
@@ -286,6 +289,8 @@ impl Browser {
             fp_seeds: HashMap::new(),
             last_blocked_emit: HashMap::new(),
             cdp_subs: HashMap::new(),
+            env_native: HashMap::new(),
+            env_retries: HashMap::new(),
             ext_synced: std::collections::HashSet::new(),
             splits: HashMap::new(),
             fullscreen_tab: None,
@@ -305,14 +310,71 @@ impl Browser {
         crate::net::Mode::parse(if m.is_empty() { &self.config.network.default_mode } else { m })
     }
 
-    /// Alanın yerel proxy dinleyicisini açar (yoksa) ve alan ayarlarını ağ katmanına aktarır.
-    pub fn ensure_net(&self, ws: &str) -> std::io::Result<u16> {
+    /// Alanın yerel proxy dinleyicilerini açar (yoksa) ve alan ayarlarını ağ katmanına aktarır.
+    pub fn ensure_net(&self, ws: &str) -> std::io::Result<Vec<u16>> {
         let net = crate::net::get();
-        let port = net.ensure_listener(ws, self.mode_of(ws))?;
+        let ports = net.ensure_listener(ws, self.mode_of(ws))?;
         if let Some(w) = self.workspace(ws) {
             net.set_proxy(ws, Some(w.proxy_url.clone()), w.trust_proxy_cert);
         }
-        Ok(port)
+        Ok(ports)
+    }
+
+    /// Alanın sekmeleri yerel proxy'yi atlayıp Chromium'un kendi ağ yığınını mı kullanmalı?
+    /// (Doğrudan mod + fast_direct: QUIC açık, bağlantı sınırı yok, DNS sistemden.)
+    fn uses_native(&self, ws: &str) -> bool {
+        std::env::var_os("KUZGUN_PROXY_OFF").is_some()
+            || (self.mode_of(ws) == crate::net::Mode::Direct && self.config.network.fast_direct)
+    }
+
+    /// Ortamı (varsa bekleyen sekmelerle) başlatır; argümanlar alanın moduna göre seçilir.
+    fn start_env(&mut self, ws: &str) {
+        let ports = match self.ensure_net(ws) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
+                return self.on_env_ready(ws.to_string(), Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)));
+            }
+        };
+        let native = self.uses_native(ws);
+        let mut args = if native {
+            crate::net::native_args(self.config.privacy.block_webrtc_leak)
+        } else {
+            crate::net::browser_args(&ports, self.config.privacy.block_webrtc_leak)
+        };
+        // Teşhis/deneme: ek Chromium argümanları.
+        if let Ok(extra) = std::env::var("KUZGUN_EXTRA_ARGS") {
+            args.push(' ');
+            args.push_str(&extra);
+        }
+        self.env_native.insert(ws.to_string(), native);
+        let dir = self.paths.workspace_dir(ws);
+        let lang = if self.config.general.language == "en" { "en-US" } else { "tr-TR" };
+        webview::create_environment(&dir, lang, ws.to_string(), &args);
+    }
+
+    /// Ortam türü (proxy'li ↔ doğrudan) değiştiyse alanın tarayıcı süreçlerini yeniden kurar.
+    /// Sekmeler kaldıkları adresten yeniden yüklenir.
+    fn recycle_env_if_needed(&mut self, ws: &str) {
+        let Some(was_native) = self.env_native.get(ws).copied() else { return };
+        if was_native == self.uses_native(ws) {
+            return;
+        }
+        for t in self.tabs.values_mut().filter(|t| t.info.workspace == ws) {
+            if t.view.take().is_some() {
+                t.suspended = false;
+                t.hidden_since = Some(Instant::now());
+            }
+        }
+        self.envs.remove(ws);
+        self.env_native.remove(ws);
+        self.ext_synced.remove(ws);
+        if self.active_ws == ws {
+            if let Some(id) = self.visible_target() {
+                self.activate(id);
+            }
+        }
+        self.refresh_visibility();
     }
 
     fn is_ephemeral(&self, ws: &str) -> bool {
@@ -517,23 +579,8 @@ impl Browser {
             }
             Some(EnvSlot::Pending(list)) => list.push(id),
             None => {
-                // Tüm trafik alanın yerel proxy portundan geçer (mod değişimi yeniden başlatma gerektirmez).
-                let port = match self.ensure_net(&ws) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
-                        if let Some(t) = self.tabs.get_mut(&id) {
-                            t.creating = false;
-                            t.info.loading = false;
-                        }
-                        return;
-                    }
-                };
                 self.envs.insert(ws.clone(), EnvSlot::Pending(vec![id]));
-                let dir = self.paths.workspace_dir(&ws);
-                let lang = if self.config.general.language == "en" { "en-US" } else { "tr-TR" };
-                let args = crate::net::browser_args(port, self.config.privacy.block_webrtc_leak);
-                webview::create_environment(&dir, lang, ws, &args);
+                self.start_env(&ws);
             }
         }
         self.emit_tab(id);
@@ -553,6 +600,12 @@ impl Browser {
                 }
             }
             Err(e) => {
+                // Mod değişiminde eski tarayıcı süreçleri kapanmadan yeni ortam farklı argümanlarla kurulamaz:
+                // kısa aralıklarla yeniden dene.
+                if matches!(self.envs.get(&ws), Some(EnvSlot::Pending(_))) && self.schedule_env_retry(&ws) {
+                    return;
+                }
+                self.env_retries.remove(&ws);
                 eprintln!("[kuzgun] WebView2 ortamı oluşturulamadı ({ws}): {e}");
                 if let Some(EnvSlot::Pending(list)) = self.envs.remove(&ws) {
                     for id in list {
@@ -567,6 +620,27 @@ impl Browser {
         }
     }
 
+    /// Ortamı kısa bir süre sonra yeniden kurmayı planlar. Deneme hakkı bittiyse false.
+    fn schedule_env_retry(&mut self, ws: &str) -> bool {
+        let n = self.env_retries.entry(ws.to_string()).or_insert(0);
+        *n += 1;
+        if *n > 25 {
+            self.env_retries.remove(ws);
+            return false;
+        }
+        let app = self.app.clone();
+        let ws = ws.to_string();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            dispatch(&app, move |b| {
+                if matches!(b.envs.get(&ws), Some(EnvSlot::Pending(_))) {
+                    b.start_env(&ws);
+                }
+            });
+        });
+        true
+    }
+
     pub fn on_controller_ready(
         &mut self,
         id: u64,
@@ -575,6 +649,25 @@ impl Browser {
         let controller = match controller {
             Ok(c) => c,
             Err(e) => {
+                // 0x8007139F: aynı veri klasöründe eski (farklı argümanlı) tarayıcı süreci henüz kapanmadı —
+                // mod değişiminden sonra olur. Eski süreç çıkana kadar ortamı yeniden kurmayı dene.
+                const ERROR_INVALID_STATE: i32 = 0x8007139Fu32 as i32;
+                let ws = self.tabs.get(&id).map(|t| t.info.workspace.clone());
+                if let Some(ws) = ws.filter(|_| e.code().0 == ERROR_INVALID_STATE) {
+                    match self.envs.get_mut(&ws) {
+                        Some(EnvSlot::Pending(list)) => {
+                            list.push(id);
+                            return;
+                        }
+                        _ => {
+                            self.envs.insert(ws.clone(), EnvSlot::Pending(vec![id]));
+                            if self.schedule_env_retry(&ws) {
+                                return;
+                            }
+                            self.envs.remove(&ws);
+                        }
+                    }
+                }
                 eprintln!("[kuzgun] sekme {id} için webview oluşturulamadı: {e}");
                 if let Some(t) = self.tabs.get_mut(&id) {
                     t.creating = false;
@@ -584,6 +677,9 @@ impl Browser {
                 return;
             }
         };
+        if let Some(t) = self.tabs.get(&id) {
+            self.env_retries.remove(&t.info.workspace);
+        }
         let Some(tab) = self.tabs.get_mut(&id) else {
             // Sekme bu sırada kapatıldı.
             unsafe {
@@ -1276,6 +1372,7 @@ impl Browser {
         w.network = mode.to_string();
         let m = self.mode_of(id);
         crate::net::get().set_mode(id, m);
+        self.recycle_env_if_needed(id);
         self.dirty = true;
         let _ = self.app.emit("workspaces-changed", &self.workspaces);
     }
@@ -1490,6 +1587,7 @@ impl Browser {
         if cfg.privacy.adblock && !crate::adblock::is_loaded() {
             crate::adblock::start(&self.app, self.paths.adblock_dir(), cfg.privacy.adblock_lists.clone());
         }
+        let fast_changed = cfg.network.fast_direct != self.config.network.fast_direct;
         // Varsayılan mod değiştiyse, kendi modu olmayan alanlar yeni varsayılana geçer.
         if cfg.network.default_mode != self.config.network.default_mode {
             for w in self.workspaces.iter().filter(|w| w.network.is_empty()) {
@@ -1501,7 +1599,14 @@ impl Browser {
                 v.apply_settings(&cfg);
             }
         }
+        let default_changed = cfg.network.default_mode != self.config.network.default_mode;
         self.config = cfg;
+        if fast_changed || default_changed {
+            let ids: Vec<String> = self.workspaces.iter().map(|w| w.id.clone()).collect();
+            for ws in ids {
+                self.recycle_env_if_needed(&ws);
+            }
+        }
         self.apply_host_layout();
         if lang_changed {
             // Dil, ortam oluşturulurken verilir; yeni sekmeler yeni ortam diliyle açılır.
