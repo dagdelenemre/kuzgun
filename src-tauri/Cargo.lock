@@ -3550,7 +3550,7 @@ version = "0.2.0"
 dependencies = [
  "adblock",
  "arti-client",
- "base64 0.22.1",
+ "base64 0.23.1",
  "boringtun",
  "futures",
  "notify",

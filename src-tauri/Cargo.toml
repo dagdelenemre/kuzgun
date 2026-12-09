@@ -23,7 +23,7 @@ serde_json = "1"
 toml = "0.8"
 toml_edit = "0.22"
 notify = "8"
-base64 = "0.22"
+base64 = "0.23"
 rusqlite = { version = "0.43", features = ["bundled", "serialize"] }
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt-multi-thread", "macros"] }
 # TLS için Windows'un kendi SChannel'ı: ek derleme aracı gerekmez.
