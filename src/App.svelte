@@ -58,6 +58,8 @@
     // Değiştiricisiz kısayollar metin kutusunda yazmayı engellemesin.
     const typing = (e.target as HTMLElement).closest("input, textarea, [contenteditable]");
     if (typing && !/^(ctrl|alt|meta)\+|^f\d+$/.test(combo)) return;
+    // Terminalde Ctrl+harf kabuğa aittir (Ctrl+W kelime siler, Ctrl+R geçmiş arar…); yalnızca Ctrl+Shift / Alt / F kısayolları çalışır.
+    if ((e.target as HTMLElement).closest(".xterm") && /^ctrl\+[^+]+$/.test(combo) && combo !== "ctrl+tab") return;
     e.preventDefault();
     runAction(action);
   }

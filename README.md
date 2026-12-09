@@ -97,6 +97,25 @@ Sertifika hataları yalnızca o alan Proxy modundayken ve bu izin açıkken kabu
 - **Modüller (JS API):** kabuğa komut ve panel ekleyen ES modülleri. Tüm yetkiyle çalışır, yalnızca adıyla etkinleştirilenler yüklenir.
   Belge: [docs/MODULLER.md](docs/MODULLER.md).
 
+## Kali (WSL2) — `Ctrl+Shift+K`
+`kuzgun:kali` sayfası, Windows'un WSL2 altyapısı üzerindeki Kali Linux'a gömülü terminal ve araç menüsü sunar.
+VirtualBox/VMware gerekmez: WSL2 arka planda görünmez, hafif bir çekirdek çalıştırır, 1-2 saniyede açılır, belleği ihtiyaca göre alır.
+
+- **Kurulum:** sayfadaki "Kali'yi kur" düğmesi `wsl --install -d kali-linux` komutunu sayfanın terminalinde çalıştırır
+  (WSL kapalıysa önce o etkinleşir; yönetici izni ve bir kez yeniden başlatma gerekebilir). Sonunda kullanıcı adı/parola sorulur.
+- **Araç menüsü:** keşif, web, parola, istismar ve arayüzlü araçlar. Tıklayınca komut terminale **yazılır**, Enter'a sen basarsın.
+  `{url}`, `{host}`, `{domain}` hedef alanından doldurulur ve kabuk için tırnaklanır (adres içindeki `;`, `$()` ya da satır sonu komut olarak çalışmaz).
+  Sayfa `Ctrl+Shift+K` ile açılınca hedef, o an açık olan sitedir.
+- **Araç paketleri:** `kali-linux-default`, `kali-tools-web` vb. metapaketler tek tıkla `apt install` komutu olarak yazılır.
+- **Arayüzlü araçlar:** Burp Suite, ZAP, Wireshark Windows 11'in WSLg'si sayesinde ayrı pencerede açılır; tam Kali masaüstü için Win-KeX (`kex --win -s`).
+- **Terminaller:** birden fazla oturum (Kali, Kali root, PowerShell, cmd); sayfadan çıkıp dönünce geçmiş kaybolmaz.
+  Kopyala/yapıştır `Ctrl+Shift+C / V`; terminalde `Ctrl+harf` kısayolları kabuğa gider (Ctrl+W, Ctrl+R…).
+- **Güvenlik:** terminali yalnızca Kuzgun'un kendi arayüzü açabilir, web sayfaları açamaz; çalıştırılabilecek programlar sabit bir listedir.
+- **Ağ:** WSL2 varsayılan olarak NAT arkasındadır. Yerel ağ taraması için `%USERPROFILE%\.wslconfig` içine
+  `[wsl2]` altında `networkingMode=mirrored` yazıp `wsl --shutdown` yapabilirsin.
+
+Yalnızca sahibi olduğun ya da test etme iznin olan sistemlerde kullan.
+
 ## Güvenlik notları
 - Sekmeler Tauri webview'i değil, ham WebView2 kontrolcüleri. Web sayfalarına hiçbir Tauri betiği enjekte edilmez ve sayfalar Rust komutlarını çağıramaz.
 - Kabuk webview'i yalnızca uygulamanın kendi sayfalarında kalabilir (dışarıya gezinme engellenir) ve sıkı bir CSP ile çalışır.

@@ -8,6 +8,11 @@ export const ipc = {
   updateCheck: () =>
     invoke<{ current: string; available: { version: string; notes: string | null; date: string | null } | null }>("update_check"),
   updateInstall: () => invoke<void>("update_install"),
+  termOpen: (kind: string, cols: number, rows: number) => invoke<number>("term_open", { kind, cols, rows }),
+  termWrite: (id: number, data: string) => invoke<void>("term_write", { id, data }),
+  termResize: (id: number, cols: number, rows: number) => invoke<void>("term_resize", { id, cols, rows }),
+  termClose: (id: number) => invoke<void>("term_close", { id }),
+  kaliStatus: () => invoke<{ wsl: boolean; installed: boolean; distros: string[] }>("kali_status"),
   config: () => invoke<Config>("get_config"),
   setConfigValue: (path: string, value: unknown) => invoke<void>("config_set", { path, value }),
   openConfigFile: () => invoke<void>("config_open_file"),

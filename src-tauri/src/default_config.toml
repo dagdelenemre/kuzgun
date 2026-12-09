@@ -162,6 +162,7 @@ shortcuts = [
 "ctrl+alt+down" = "workspace.next"
 "ctrl+shift+n" = "workspace.new"
 "ctrl+," = "settings.open"
+"ctrl+shift+k" = "kali.open"
 "ctrl+d" = "bookmark.toggle"
 "ctrl+h" = "history.open"
 "ctrl+shift+o" = "bookmarks.open"

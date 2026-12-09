@@ -5,6 +5,7 @@ mod config;
 mod crypto;
 mod ext;
 mod instance;
+mod term;
 mod updater;
 mod net;
 mod keys;
@@ -180,6 +181,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            term::term_open,
+            term::term_write,
+            term::term_resize,
+            term::term_close,
+            term::kali_status,
             updater::update_check,
             updater::update_install,
             commands::get_snapshot,
