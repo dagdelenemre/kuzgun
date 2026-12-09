@@ -11,7 +11,8 @@
   import NetBadge from "./components/NetBadge.svelte";
   import ToolsPanel from "./components/tools/ToolsPanel.svelte";
   import { tools } from "./lib/tools.svelte";
-  import { plugins, loadPlugins } from "./lib/plugins.svelte";
+  import { loadPlugins } from "./lib/plugins.svelte";
+  import { toasts } from "./lib/notify.svelte";
   import { app } from "./lib/store.svelte";
   import { events, ipc } from "./lib/ipc";
   import { registerBuiltins, runAction } from "./lib/actions";
@@ -118,9 +119,9 @@
   {/if}
 
   <!-- Bildirim: içerik alanı yerel bir pencere olduğu için kabuğun üst şeridinde gösterilir. -->
-  {#if plugins.toasts.length}
-    {@const toast = plugins.toasts[plugins.toasts.length - 1]}
-    {#key toast.id}<div class="toast" role="status">{toast.text}</div>{/key}
+  {#if toasts.list.length}
+    {@const toast = toasts.list[toasts.list.length - 1]}
+    {#key toast.id}<div class="toast" role="status" title={toast.text}>{toast.text}</div>{/key}
   {/if}
 
   {#if app.palette}

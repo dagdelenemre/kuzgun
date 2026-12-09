@@ -61,8 +61,12 @@ pub struct NetConfig {
     pub wireguard_config: String,
 }
 
+/// Alan başına dinleyici sayısı. Chromium tek bir proxy sunucusuna en fazla 32 eşzamanlı bağlantı açar;
+/// birden fazla port + PAC ile alan adları portlara dağıtılır ve bu sınır pratikte kalkar.
+pub const PORTS_PER_WORKSPACE: usize = 4;
+
 struct WsEntry {
-    port: u16,
+    ports: Vec<u16>,
     mode: Mode,
     generation: watch::Sender<u64>,
     /// Bu alana özel harici proxy (boşsa config'teki upstream_proxy).
@@ -72,6 +76,9 @@ struct WsEntry {
 }
 
 pub struct Net {
+    app: AppHandle,
+    /// Alan başına son hata bildirimi zamanı (bildirim yağmuru olmasın).
+    last_error: Mutex<HashMap<String, std::time::Instant>>,
     cfg: RwLock<NetConfig>,
     ws: Mutex<HashMap<String, WsEntry>>,
     pub doh: dns::Doh,
@@ -89,7 +96,9 @@ pub fn init(app: AppHandle, cfg: NetConfig, data_dir: PathBuf) -> Arc<Net> {
     let net = Arc::new(Net {
         doh: dns::Doh::new(cfg.doh_servers.clone()),
         tor: Arc::new(tor::Tor::new(app.clone(), data_dir.join("tor"))),
-        wg: Arc::new(wg::Wg::new(app)),
+        wg: Arc::new(wg::Wg::new(app.clone())),
+        app,
+        last_error: Mutex::new(HashMap::new()),
         cfg: RwLock::new(cfg),
         ws: Mutex::new(HashMap::new()),
     });
@@ -113,18 +122,31 @@ impl Net {
         }
     }
 
-    /// Alan için dinleyiciyi açar (yoksa) ve portunu döndürür. Ana iş parçacığından çağrılabilir.
-    pub fn ensure_listener(self: &Arc<Self>, ws: &str, mode: Mode) -> std::io::Result<u16> {
+    /// Alan için dinleyicileri açar (yoksa) ve portlarını döndürür. Ana iş parçacığından çağrılabilir.
+    pub fn ensure_listener(self: &Arc<Self>, ws: &str, mode: Mode) -> std::io::Result<Vec<u16>> {
         if let Some(e) = self.ws.lock().unwrap().get(ws) {
-            return Ok(e.port);
+            return Ok(e.ports.clone());
         }
-        let std_listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
-        std_listener.set_nonblocking(true)?;
-        let port = std_listener.local_addr()?.port();
+        let mut listeners = Vec::with_capacity(PORTS_PER_WORKSPACE);
+        for _ in 0..PORTS_PER_WORKSPACE {
+            let l = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+            l.set_nonblocking(true)?;
+            listeners.push(l);
+        }
+        let ports: Vec<u16> = listeners.iter().filter_map(|l| l.local_addr().ok().map(|a| a.port())).collect();
         let (tx, _) = watch::channel(0u64);
-        self.ws.lock().unwrap().insert(ws.to_string(), WsEntry { port, mode, generation: tx, upstream: None, trust_cert: false });
+        self.ws.lock().unwrap().insert(
+            ws.to_string(),
+            WsEntry { ports: ports.clone(), mode, generation: tx, upstream: None, trust_cert: false },
+        );
         self.on_mode_selected(mode);
+        for l in listeners {
+            self.accept_loop(ws, l);
+        }
+        Ok(ports)
+    }
 
+    fn accept_loop(self: &Arc<Self>, ws: &str, std_listener: std::net::TcpListener) {
         let me = self.clone();
         let ws = ws.to_string();
         tauri::async_runtime::spawn(async move {
@@ -149,7 +171,37 @@ impl Net {
                 }
             }
         });
-        Ok(port)
+    }
+
+    /// Seçilen yol çalışmıyorsa kabuğa bildir (alan başına en fazla 6 sn'de bir).
+    /// Doğrudan/Anti-DPI'da tek tek sitelerin hataları normaldir; yalnızca yolun kendisi bozuksa bildirilir.
+    fn report_error(&self, ws: &str, mode: Mode, err: &str) {
+        use tauri::Emitter;
+        if matches!(mode, Mode::Direct | Mode::Antidpi) {
+            return;
+        }
+        {
+            let mut last = self.last_error.lock().unwrap();
+            let now = std::time::Instant::now();
+            if last.get(ws).is_some_and(|t| now.duration_since(*t) < Duration::from_secs(6)) {
+                return;
+            }
+            last.insert(ws.to_string(), now);
+        }
+        let target = match mode {
+            Mode::Proxy => self
+                .ws
+                .lock()
+                .unwrap()
+                .get(ws)
+                .and_then(|e| e.upstream.clone())
+                .unwrap_or_else(|| self.cfg.read().unwrap().upstream_proxy.clone()),
+            _ => String::new(),
+        };
+        let _ = self.app.emit(
+            "net-error",
+            serde_json::json!({ "workspace": ws, "mode": mode, "target": target, "message": err }),
+        );
     }
 
     /// Alana özel proxy adresi ve sertifika güveni. Proxy modundaysa bağlantılar yenilenir.
@@ -233,6 +285,7 @@ impl Net {
             Ok(u) => u,
             Err(e) => {
                 eprintln!("[kuzgun] {mode:?} bağlantısı başarısız ({host}:{port}): {e}");
+                self.report_error(ws, mode, &e);
                 // 0x04: ana makineye ulaşılamıyor
                 let _ = client.write_all(&[5, 4, 0, 1, 0, 0, 0, 0, 0, 0]).await;
                 return Ok(());
@@ -391,11 +444,41 @@ async fn read_socks5_reply(s: &mut TcpStream) -> Result<(), String> {
     Ok(())
 }
 
-/// WebView2 ortamına eklenecek Chromium argümanları.
-pub fn browser_args(port: u16, block_webrtc_leak: bool) -> String {
+/// Alan adlarını portlara dağıtan PAC betiği. Yalnızca localhost doğrudan gider; geri düşme (DIRECT) yoktur.
+pub fn pac_script(ports: &[u16]) -> String {
+    let list = ports.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",");
+    format!(
+        "function FindProxyForURL(url, host) {{
+         if (host == \"localhost\" || host == \"[::1]\" || shExpMatch(host, \"127.*\")) return \"DIRECT\";
+         var p = [{list}], h = 0;
+         for (var i = 0; i < host.length; i++) h = (h * 31 + host.charCodeAt(i)) | 0;
+         return \"SOCKS5 127.0.0.1:\" + p[(h >>> 0) % p.length];
+}}"
+    )
+}
+
+/// Hızlı doğrudan mod: Chromium'un kendi ağ yığını (QUIC, kendi DNS önbelleği, bağlantı sınırı yok).
+pub fn native_args(block_webrtc_leak: bool) -> String {
+    if block_webrtc_leak {
+        // Proxy yokken yerel ağ adresleri sızmasın; genel IP doğrudan modda zaten görünür.
+        " --force-webrtc-ip-handling-policy=default_public_interface_only".to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// WebView2 ortamına eklenecek Chromium argümanları (proxy'li modlar).
+pub fn browser_args(ports: &[u16], block_webrtc_leak: bool) -> String {
+    use base64::Engine;
+    let proxy = if ports.len() == 1 {
+        format!(" --proxy-server=socks5://127.0.0.1:{}", ports[0])
+    } else {
+        let pac = base64::engine::general_purpose::STANDARD.encode(pac_script(ports));
+        format!(" --proxy-pac-url=\"data:application/x-ns-proxy-autoconfig;base64,{pac}\"")
+    };
     // Yerel DNS tamamen kapalı: tüm adlar proxy'de (DoH / Tor / tünel) çözülür.
     let mut a = [
-        format!(" --proxy-server=socks5://127.0.0.1:{port}"),
+        proxy,
         // Proxy'nin kendi adresi (127.0.0.1) ve yerel geliştirme sunucuları (localhost) hariç tutulmalı.
         r#" --host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost""#.to_string(),
         " --disable-quic".to_string(),
@@ -433,8 +516,19 @@ mod tests {
     }
 
     #[test]
+    fn pac_spreads_hosts_and_never_falls_back() {
+        let s = pac_script(&[1001, 1002, 1003, 1004]);
+        assert!(s.contains("[1001,1002,1003,1004]"));
+        assert!(s.contains("SOCKS5 127.0.0.1:"));
+        assert!(!s.contains("; DIRECT"), "proxy'ye ulaşılamazsa doğrudana düşmemeli");
+        let a = browser_args(&[1001, 1002], true);
+        assert!(a.contains("--proxy-pac-url=\"data:application/x-ns-proxy-autoconfig;base64,"));
+        assert!(a.contains("~NOTFOUND"), "PAC olsa da yerel DNS kapalı kalmalı");
+    }
+
+    #[test]
     fn args_force_remote_dns() {
-        let a = browser_args(1234, true);
+        let a = browser_args(&[1234], true);
         assert!(a.contains("socks5://127.0.0.1:1234"));
         assert!(a.contains("~NOTFOUND"));
         assert!(a.contains("EXCLUDE 127.0.0.1"), "proxy adresi DNS kuralından hariç tutulmalı");

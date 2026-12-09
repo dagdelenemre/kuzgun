@@ -16,7 +16,9 @@
     return t(`net.mode.${mode}`);
   });
   const problem = $derived(
-    (mode === "tor" && app.tor.state === "error") || (mode === "wireguard" && app.wg.state === "error"),
+    (mode === "tor" && app.tor.state === "error") ||
+      (mode === "wireguard" && app.wg.state === "error") ||
+      app.netError?.workspace === app.activeWorkspace,
   );
   const busy = $derived((mode === "tor" && app.tor.state === "starting") || (mode === "wireguard" && app.wg.state === "connecting"));
   const detail = $derived(

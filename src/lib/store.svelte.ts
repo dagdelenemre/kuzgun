@@ -1,7 +1,8 @@
 // Kabuğun tek doğruluk kaynağı. Rust olayları buraya akar, bileşenler buradan okur.
 import { ipc, events } from "./ipc";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { setLanguage } from "./i18n.svelte";
+import { setLanguage, t } from "./i18n.svelte";
+import { notify } from "./notify.svelte";
 import { applyAppearance } from "./theme";
 import type { Config, NetMode, PaletteItem, Snapshot, Split, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
@@ -21,6 +22,15 @@ class AppStore {
   /** Yer imi değişince artar; yıldız düğmesi ve kütüphane sayfası yeniden sorgular. */
   bookmarksVersion = $state(0);
   splits = $state<Record<string, Split>>({});
+  /** Son ağ yolu hatası (rozet kısa süre kırmızı yanar). */
+  netError = $state<{ workspace: string; message: string } | null>(null);
+  private netErrorTimer = 0;
+
+  flagNetError(workspace: string, message: string) {
+    this.netError = { workspace, message };
+    clearTimeout(this.netErrorTimer);
+    this.netErrorTimer = window.setTimeout(() => (this.netError = null), 10000);
+  }
 
   /** Aktif alanın bölünmüş görünümü (yoksa null). */
   get split(): Split | null {
@@ -89,6 +99,16 @@ class AppStore {
       }),
       events.on<Record<string, Split>>("splits-changed", (s) => {
         this.splits = s;
+      }),
+      events.on<{ workspace: string; mode: string; target: string; message: string }>("net-error", (e) => {
+        this.flagNetError(e.workspace, e.message);
+        const text =
+          e.mode === "proxy"
+            ? t("net.err_proxy", { target: e.target })
+            : e.mode === "tor"
+              ? t("net.err_tor", { message: e.message })
+              : t("net.err_wg", { message: e.message });
+        notify(text, 7000);
       }),
       events.on<TorStatus>("tor-status", (s) => {
         this.tor = s;

@@ -188,6 +188,7 @@
     {:else if section === "network"}
       <h3>{t("settings.s.network")}</h3>
       {@render choice("network.default_mode", cfg.network.default_mode, t("settings.default_mode"), [["direct", t("net.mode.direct")], ["antidpi", "Anti-DPI"], ["tor", "Tor"], ["wireguard", "WireGuard"], ["proxy", "Proxy"]])}
+      {@render toggle("network.fast_direct", cfg.network.fast_direct, t("settings.fast_direct"), t("settings.fast_direct_hint"))}
       {@render toggle("network.doh", cfg.network.doh, t("settings.doh"), t("settings.doh_hint"))}
       <div class="row col">
         <span class="lbl">{t("settings.doh_servers")}</span>

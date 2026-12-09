@@ -3,6 +3,7 @@ import { ipc, events } from "./ipc";
 import { app } from "./store.svelte";
 import { register, runAction } from "./actions";
 import { language } from "./i18n.svelte";
+import { notify } from "./notify.svelte";
 import type { Tab } from "./types";
 
 export interface PluginPanel {
@@ -17,14 +18,7 @@ class Plugins {
   panels = $state<PluginPanel[]>([]);
   errors = $state<Record<string, string>>({});
   loaded = $state<string[]>([]);
-  toasts = $state<{ id: number; text: string }[]>([]);
-  private seq = 0;
 
-  notify(text: string) {
-    const id = ++this.seq;
-    this.toasts = [...this.toasts, { id, text: String(text) }];
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== id)), 3500);
-  }
 }
 
 export const plugins = new Plugins();
@@ -71,7 +65,7 @@ function makeApi(name: string) {
       set: (k: string, v: string) => localStorage.setItem(ns(k), String(v)),
       remove: (k: string) => localStorage.removeItem(ns(k)),
     },
-    notify: (text: string) => plugins.notify(text),
+    notify: (text: string) => notify(text),
   });
 }
 

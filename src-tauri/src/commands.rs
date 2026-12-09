@@ -394,7 +394,7 @@ pub async fn repeater_send(
 ) -> R<crate::tools::RepeatResponse> {
     let port = browser::call(&app, move |b| {
         let ws = workspace.unwrap_or_else(|| b.active_workspace());
-        b.ensure_net(&ws).map_err(|e| e.to_string())
+        b.ensure_net(&ws).map(|p| p[0]).map_err(|e| e.to_string())
     })??;
     crate::tools::repeat(port, request).await
 }

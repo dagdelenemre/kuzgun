@@ -4,6 +4,7 @@ mod commands;
 mod config;
 mod crypto;
 mod ext;
+mod instance;
 mod net;
 mod keys;
 mod split;
@@ -86,10 +87,20 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let paths = config::Paths {
-                config_dir: app.path().app_config_dir()?,
-                data_dir: app.path().app_local_data_dir()?,
+            // KUZGUN_PROFILE_DIR: tüm veriyi tek klasörde tutan ayrı profil (taşınabilir kullanım, testler).
+            let profile = std::env::var_os("KUZGUN_PROFILE_DIR").map(std::path::PathBuf::from);
+            let paths = match &profile {
+                Some(p) => config::Paths { config_dir: p.join("config"), data_dir: p.join("data") },
+                None => config::Paths {
+                    config_dir: app.path().app_config_dir()?,
+                    data_dir: app.path().app_local_data_dir()?,
+                },
             };
+            // Aynı profilde ikinci kopya: açık olanı öne getir ve çık.
+            if !instance::acquire(&paths.data_dir) {
+                instance::focus_existing();
+                std::process::exit(0);
+            }
             let (cfg, cfg_err) = config::load(&paths);
             std::fs::create_dir_all(&paths.data_dir)?;
             let db = store::open_store(&paths.data_dir, cfg.privacy.encrypt_data)?;
@@ -122,7 +133,12 @@ pub fn run() {
             apply_backdrop(&win, &cfg.appearance.backdrop);
 
             let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
-            let shell = WebviewBuilder::new("shell", WebviewUrl::App("index.html".into()))
+            let mut shell = WebviewBuilder::new("shell", WebviewUrl::App("index.html".into()));
+            if profile.is_some() {
+                // Kabuğun kendi WebView2 verisi (localStorage vb.) de profil klasöründe dursun.
+                shell = shell.data_directory(paths.data_dir.join("shell"));
+            }
+            let shell = shell
                 .transparent(true)
                 .auto_resize()
                 .disable_drag_drop_handler()

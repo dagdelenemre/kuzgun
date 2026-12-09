@@ -128,7 +128,7 @@ export interface Config {
     save_passwords: boolean;
     autofill: boolean;
   };
-  search: { shortcuts: Record<string, string> };
+  search: { tor_engine: string; shortcuts: Record<string, string> };
   appearance: {
     theme: string;
     backdrop: "mica" | "acrylic" | "tabbed" | "none";
@@ -158,6 +158,7 @@ export interface Config {
   newtab: { show_clock: boolean; shortcuts: NewTabShortcut[] };
   network: {
     default_mode: NetMode;
+    fast_direct: boolean;
     doh: boolean;
     doh_servers: string[];
     antidpi_method: string;

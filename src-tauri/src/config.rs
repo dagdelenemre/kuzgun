@@ -25,6 +25,8 @@ pub struct Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Network {
     pub default_mode: String,
+    /// Doğrudan modda yerel proxy'yi atla (hızlı; DNS sistemden çözülür).
+    pub fast_direct: bool,
     pub doh: bool,
     pub doh_servers: Vec<String>,
     pub antidpi_method: String,
@@ -80,6 +82,8 @@ pub struct General {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Search {
+    /// Tor modundaki alanlarda kullanılan arama motoru (varsayılan: DuckDuckGo .onion).
+    pub tor_engine: String,
     pub shortcuts: BTreeMap<String, String>,
 }
 

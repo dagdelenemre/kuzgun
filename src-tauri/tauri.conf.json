@@ -31,6 +31,8 @@
     "publisher": "Kuzgun",
     "copyright": "© 2026 Kuzgun katkıcıları",
     "category": "Productivity",
+    "license": "MPL-2.0",
+    "licenseFile": "../LICENSE",
     "shortDescription": "Hafif, özelleştirilebilir, gizlilik odaklı tarayıcı",
     "longDescription": "Kuzgun: WebView2 üzerinde Rust ile yazılmış, Tor / Anti-DPI / WireGuard modları, reklam engelleyici ve siber güvenlik araçları içeren tarayıcı.",
     "windows": {
