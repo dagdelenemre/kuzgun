@@ -133,6 +133,12 @@ export function registerBuiltins() {
     const ws = await ipc.workspaceCreate(t("workspace.new_name", { n }), WS_COLORS[n % WS_COLORS.length], "●");
     await ipc.workspaceActivate(ws.id);
   });
+  A("workspace.color", "palette", () => {
+    const ws = app.workspace;
+    if (!ws) return;
+    const i = WS_COLORS.indexOf(ws.color);
+    return ipc.workspaceUpdate({ ...ws, color: WS_COLORS[(i + 1) % WS_COLORS.length] });
+  });
   A("workspace.delete", "trash", () => {
     if (app.workspaces.length > 1) return ipc.workspaceDelete(app.activeWorkspace);
   });

@@ -11,6 +11,8 @@
   import NetBadge from "./components/NetBadge.svelte";
   import ToolsPanel from "./components/tools/ToolsPanel.svelte";
   import TermPanel from "./components/TermPanel.svelte";
+  import DefaultBrowserBar from "./components/DefaultBrowserBar.svelte";
+  import { defaultBrowser } from "./lib/defaultbrowser.svelte";
   import { termPanel } from "./lib/term.svelte";
   import { tools } from "./lib/tools.svelte";
   import { loadPlugins } from "./lib/plugins.svelte";
@@ -91,6 +93,7 @@
           {/if}
           <WindowControls />
         </div>
+        {#if defaultBrowser.bar}<DefaultBrowserBar />{/if}
         <div class="work">
           <div class="stage" class:bottom={termPanel.dock === "bottom"}>
             <ContentArea />
@@ -120,6 +123,7 @@
         </div>
       {/if}
       <div class="main">
+        {#if defaultBrowser.bar}<DefaultBrowserBar />{/if}
         <div class="work">
           <div class="stage" class:bottom={termPanel.dock === "bottom"}>
             <ContentArea />

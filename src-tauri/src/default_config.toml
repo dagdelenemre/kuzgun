@@ -9,6 +9,7 @@ language = "tr"                                  # tr | en
 search_engine = "https://duckduckgo.com/?q={}"   # {} = aranan metin
 homepage = "kuzgun:newtab"
 restore_session = true                           # açılışta sekmeleri geri yükle
+ask_default_browser = true                       # varsayılan tarayıcı değilsem açılışta sor
 save_passwords = true                            # WebView2'nin dahili şifre kaydı
 autofill = true
 

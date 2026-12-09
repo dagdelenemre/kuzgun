@@ -16,10 +16,14 @@ fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
+/// Profil klasörüne özgü kısa kimlik (kilit ve adres kanalı adlarında kullanılır).
+pub fn profile_hash(data_dir: &Path) -> u64 {
+    fnv(&data_dir.to_string_lossy().to_lowercase())
+}
+
 /// Bu profil için kilidi alır. Başka bir kopya tutuyorsa `false`.
 pub fn acquire(data_dir: &Path) -> bool {
-    let key = data_dir.to_string_lossy().to_lowercase();
-    let name = HSTRING::from(format!("Local\\Kuzgun-{:016x}", fnv(&key)));
+    let name = HSTRING::from(format!("Local\\Kuzgun-{:016x}", profile_hash(data_dir)));
     unsafe {
         match CreateMutexW(None, true, &name) {
             Ok(h) => {

@@ -7,6 +7,7 @@
   import { ipc } from "../lib/ipc";
   import { hostOf } from "../lib/url";
   import logo from "../assets/logo.svg";
+  import { CHANNEL } from "../lib/version";
 
   // Yeni sekme sayfası kabuk içinde çizilir: hiçbir web süreci açılmaz, bellek maliyeti sıfıra yakındır.
   let now = $state(new Date());
@@ -39,7 +40,10 @@
 </script>
 
 <div class="newtab">
-  <img class="logo" src={logo} alt="Kuzgun" width="72" height="72" draggable="false" />
+  <div class="brand">
+    <img class="logo" src={logo} alt="Kuzgun" width="72" height="72" draggable="false" />
+    {#if CHANNEL}<span class="beta">{CHANNEL}</span>{/if}
+  </div>
   {#if cfg.show_clock}
     <div class="clock">{time}</div>
     <div class="greet">{greeting}</div>
@@ -71,6 +75,24 @@
     gap: 14px;
     padding: 24px;
     padding-bottom: 12vh;
+  }
+  .brand {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+  .beta {
+    position: absolute;
+    right: -30px;
+    bottom: -2px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--k-accent);
+    color: #fff;
+    font-size: 0.68em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .logo {
     width: 72px;

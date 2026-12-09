@@ -9,6 +9,15 @@
   import { runAction } from "../lib/actions";
   import { t } from "../lib/i18n.svelte";
   import { tabDragStart, tabDrop } from "../lib/dnd";
+  import { ipc } from "../lib/ipc";
+
+  let renaming = $state(false);
+  function saveName(value: string) {
+    renaming = false;
+    const ws = app.workspace;
+    const name = value.trim();
+    if (ws && name && name !== ws.name) void ipc.workspaceUpdate({ ...ws, name });
+  }
 
   const cfg = $derived(app.config!.layout);
   const activeId = $derived(app.activeTab?.id);
@@ -35,8 +44,21 @@
     </div>
   {/if}
 
-  <div class="ws-name" style:--ws-color={app.workspace?.color}>
-    <span class="ws-dot"></span>{app.workspace?.name}
+  <div class="ws-name" style:--ws-color={app.workspace?.color} title={t("workspace.rename_hint")} ondblclick={() => (renaming = true)} role="heading" aria-level="2">
+    <span class="ws-dot"></span>
+    {#if renaming}
+      <input
+        class="ws-input"
+        value={app.workspace?.name}
+        spellcheck="false"
+        {@attach (el) => { el.focus(); el.select(); }}
+        onkeydown={(e) => {
+          if (e.key === "Enter") saveName((e.target as HTMLInputElement).value);
+          else if (e.key === "Escape") renaming = false;
+        }}
+        onblur={(e) => saveName((e.target as HTMLInputElement).value)}
+      />
+    {:else}{app.workspace?.name}{/if}
   </div>
 
   <div class="tabs" role="tablist">
@@ -103,6 +125,18 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--k-text-dim);
+  }
+  .ws-input {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--k-accent);
+    border-radius: 5px;
+    background: var(--k-input);
+    color: var(--k-text);
+    font: inherit;
+    outline: none;
   }
   .ws-dot {
     width: 8px;

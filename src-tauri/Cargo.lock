@@ -3546,7 +3546,7 @@ dependencies = [
 
 [[package]]
 name = "kuzgun"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "adblock",
  "arti-client",
@@ -3571,6 +3571,7 @@ dependencies = [
  "tor-rtcompat",
  "webview2-com",
  "windows",
+ "winreg 0.56.0",
 ]
 
 [[package]]

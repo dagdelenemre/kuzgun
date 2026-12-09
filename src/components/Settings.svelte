@@ -11,6 +11,8 @@
   import { comboFromEvent, normalizeCombo } from "../lib/keys";
   import logo from "../assets/logo.svg";
   import { updates, updateErrorText } from "../lib/update.svelte";
+  import { defaultBrowser } from "../lib/defaultbrowser.svelte";
+  import { CHANNEL } from "../lib/version";
 
   const SECTIONS = ["appearance", "layout", "general", "performance", "network", "privacy", "extensions", "plugins", "keys"] as const;
   type Section = (typeof SECTIONS)[number];
@@ -27,6 +29,7 @@
 
   let themes = $state<string[]>([]);
   onMount(async () => (themes = await themeNames()));
+  onMount(() => void defaultBrowser.refresh());
 
   const cfg = $derived(app.config!);
 
@@ -116,7 +119,7 @@
 
 <div class="settings">
   <nav>
-    <h2><img src={logo} alt="" width="26" height="26" /> {t("settings.title")}</h2>
+    <h2><img src={logo} alt="" width="26" height="26" /> {t("settings.title")}{#if CHANNEL}<span class="beta">{CHANNEL}</span>{/if}</h2>
     {#each SECTIONS as s (s)}
       <button class:on={section === s} onclick={() => (section = s)}>{t(`settings.s.${s}`)}</button>
     {/each}
@@ -176,6 +179,21 @@
         </select>
       </div>
       {@render text("general.homepage", cfg.general.homepage, t("settings.homepage"), "kuzgun:newtab")}
+      <div class="row">
+        <span class="lbl">
+          {t("db.title")}
+          <small>
+            {#if defaultBrowser.status === null}…
+            {:else if defaultBrowser.status.is_default}{t("db.is_default")}
+            {:else if defaultBrowser.waiting}{t("db.waiting")}
+            {:else}{t("db.not_default")}{/if}
+          </small>
+        </span>
+        {#if defaultBrowser.status && !defaultBrowser.status.is_default}
+          <button class="mini primary" onclick={() => defaultBrowser.make()}>{t("db.make")}</button>
+        {/if}
+      </div>
+      {@render toggle("general.ask_default_browser", cfg.general.ask_default_browser, t("db.ask_toggle"))}
       {@render toggle("general.restore_session", cfg.general.restore_session, t("settings.restore"))}
       {@render toggle("general.save_passwords", cfg.general.save_passwords, t("settings.passwords"))}
       {@render toggle("general.autofill", cfg.general.autofill, t("settings.autofill"))}
@@ -363,6 +381,18 @@
     font-family: "Cascadia Code", Consolas, monospace;
     font-size: 0.9em;
     resize: vertical;
+  }
+  h2 .beta {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--k-accent);
+    color: #fff;
+    font-size: 0.55em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    vertical-align: middle;
   }
   h3.sub {
     margin-top: 26px;

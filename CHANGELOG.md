@@ -2,7 +2,17 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
-## [Yayımlanmadı]
+## [0.2.2] — 2026-12-10 (beta)
+
+### Eklendi
+- **Varsayılan tarayıcı:** Kuzgun varsayılan değilse açılışta sorar; "Varsayılan yap" Kuzgun'u Windows'a tarayıcı olarak
+  kaydeder ve Ayarlar → Varsayılan uygulamalar → Kuzgun sayfasını açar. Ayarlar → Genel'de durum ve düğme.
+  Kaldırırken kayıt temizlenir (güncellemede korunur).
+- **Bağlantıları açma:** Windows'tan gelen adresler ve `.html` dosyaları yeni sekmede açılır; Kuzgun zaten açıksa
+  bağlantı açık pencereye iletilir (yeni pencere açılmaz).
+- **Beta** etiketi (yeni sekme, ayarlar, README).
+- Çalışma alanını yeniden adlandırma (alan adına çift tık) ve renk değiştirme (komut paleti).
+- **Kullanım kılavuzu:** [docs/KULLANIM.md](docs/KULLANIM.md) — her özellik, kısayollar, tüm ayarlar, sorun giderme.
 
 ### Değişti
 - **Yeni logo:** K harfinin üst kolu kalın gagalı bir kuzgun başı; siyah / krem. Uygulama simgeleri, kurulum
@@ -40,5 +50,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [0.1.0]
 İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
 
+[0.2.2]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.2
 [0.2.1]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.0

@@ -8,6 +8,8 @@ export const ipc = {
   updateCheck: () =>
     invoke<{ current: string; available: { version: string; notes: string | null; date: string | null } | null }>("update_check"),
   updateInstall: () => invoke<void>("update_install"),
+  defaultBrowserStatus: () => invoke<{ registered: boolean; is_default: boolean }>("default_browser_status"),
+  defaultBrowserMake: () => invoke<void>("default_browser_make"),
   termOpen: (kind: string, cols: number, rows: number, workspace: string | null) =>
     invoke<{ id: number; net: string | null }>("term_open", { kind, cols, rows, workspace }),
   kaliNetStatus: () => invoke<boolean>("kali_net_status"),

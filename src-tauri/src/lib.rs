@@ -3,9 +3,11 @@ mod browser;
 mod commands;
 mod config;
 mod crypto;
+mod defaultbrowser;
 mod ext;
 mod instance;
 mod keys;
+mod launch;
 mod net;
 mod plugins;
 mod split;
@@ -101,10 +103,20 @@ pub fn run() {
                     data_dir: app.path().app_local_data_dir()?,
                 },
             };
-            // Aynı profilde ikinci kopya: açık olanı öne getir ve çık.
+            // Windows'tan gelen adresler (varsayılan tarayıcıyken tıklanan bağlantılar, .html dosyaları).
+            let start_urls = launch::urls_from_args(std::env::args().skip(1));
+            let pipe = launch::pipe_name(&paths.data_dir);
+            // Aynı profilde ikinci kopya: adresleri açık olana ilet, onu öne getir ve çık.
             if !instance::acquire(&paths.data_dir) {
+                if !start_urls.is_empty() {
+                    launch::send_to_existing(&pipe, &start_urls);
+                }
                 instance::focus_existing();
                 std::process::exit(0);
+            }
+            launch::serve(handle.clone(), pipe);
+            if profile.is_none() {
+                defaultbrowser::refresh_if_registered();
             }
             let (cfg, cfg_err) = config::load(&paths);
             std::fs::create_dir_all(&paths.data_dir)?;
@@ -152,7 +164,12 @@ pub fn run() {
             app.manage(WatcherHolder(Mutex::new(watcher)));
 
             browser::install(browser::Browser::new(handle.clone(), paths, cfg, hwnd, host));
-            browser::with(|b| b.start());
+            browser::with(|b| {
+                b.start();
+                for u in start_urls {
+                    b.create_tab(Some(u), None, true, false);
+                }
+            });
 
             let wh = handle.clone();
             let w2 = win.clone();
@@ -188,6 +205,8 @@ pub fn run() {
             term::kali_status,
             term::kali_net_status,
             term::kali_enable_mirrored,
+            defaultbrowser::default_browser_status,
+            defaultbrowser::default_browser_make,
             updater::update_check,
             updater::update_install,
             commands::get_snapshot,

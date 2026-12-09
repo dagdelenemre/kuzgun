@@ -7,6 +7,7 @@
   <a href="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml"><img src="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MPL--2.0-blue" alt="Lisans: MPL-2.0"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Platform">
+  <img src="https://img.shields.io/badge/durum-beta-orange" alt="Durum: beta">
 </p>
 
 <p align="center">
@@ -14,14 +15,29 @@
   Tauri 2 (Rust) ve sistemdeki WebView2 motoruyla çalışır.
 </p>
 
-<p align="center"><a href="#english">English</a> · <a href="docs/KARARLAR.md">Tasarım kararları</a> · <a href="CONTRIBUTING.md">Katkı</a> · <a href="SECURITY.md">Güvenlik</a></p>
+<p align="center"><a href="docs/KULLANIM.md">Kullanım kılavuzu</a> · <a href="#english">English</a> · <a href="docs/KARARLAR.md">Tasarım kararları</a> · <a href="CONTRIBUTING.md">Katkı</a> · <a href="SECURITY.md">Güvenlik</a></p>
+
+> **Beta:** Kuzgun aktif geliştirme altında. Günlük kullanıma uygun ama hatalarla karşılaşabilirsin;
+> [bildirirsen](https://github.com/dagdelenemre/kuzgun/issues/new/choose) hızla düzeltilir.
+
+## Belgeler
+| Belge | İçerik |
+|---|---|
+| **[Kullanım kılavuzu](docs/KULLANIM.md)** | Her özellik nasıl kullanılır: kurulum, varsayılan tarayıcı, sekmeler, çalışma alanları, ağ modları (Tor, Anti-DPI, WireGuard, Burp), siber araçlar, Kali paneli, kısayollar, tüm `config.toml` ayarları, sorun giderme |
+| [Temalar](docs/TEMALAR.md) | Kendi CSS temanı yazmak |
+| [Modüller](docs/MODULLER.md) | JS modül API'si: Kuzgun'a komut ve panel eklemek |
+| [Tasarım kararları](docs/KARARLAR.md) | Neden Tauri/WebView2, mimari, yol haritası |
+| [Katkı rehberi](CONTRIBUTING.md) · [Güvenlik](SECURITY.md) · [Değişiklikler](CHANGELOG.md) | Geliştirme, açık bildirme, sürüm notları |
 
 ## İndir
 [Son sürümün](https://github.com/dagdelenemre/kuzgun/releases/latest) `Kuzgun_x.y.z_x64-setup.exe` dosyasını indirip kur.
 Sonraki sürümler uygulama içinden güncellenir (Ayarlar → Genel → Güncellemeler); paketler imzalıdır.
 
-> Kurulum dosyası henüz bir kod imzalama sertifikasıyla imzalı olmadığından Windows SmartScreen "tanınmayan uygulama"
-> uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**. Emin olmak istersen kaynaktan derleyebilirsin (aşağıda).
+> Kurulum dosyası henüz bir kod imzalama sertifikasıyla imzalı olmadığından Windows SmartScreen "Windows bilgisayarınızı
+> korudu / tanınmayan yayımcı" uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**. Bu bir virüs uyarısı değildir
+> (Defender dosyayı temiz bulur); ayrıntı: [Sorun giderme](docs/KULLANIM.md#20-sorun-giderme). Emin olmak istersen kaynaktan derleyebilirsin.
+
+İlk açılışta Kuzgun varsayılan tarayıcın olmak isteyip istemediğini sorar; ayrıntı: [kılavuz §2](docs/KULLANIM.md#2-varsayılan-tarayıcı-yapmak).
 
 **Öne çıkanlar:** dikey/yatay sekmeler · çalışma alanları · bölünmüş görünüm · komut paleti · alan başına Tor / WireGuard /
 Anti-DPI / proxy · dahili reklam engelleyici · Chrome eklentileri · DoH · parmak izi koruması · şifreli yerel veri ·
@@ -182,6 +198,8 @@ Engelleme listeleri (EasyList, uBlock) tarayıcıyla dağıtılmaz, çalışırk
 ---
 
 ## English
+> **Beta.** Kuzgun is under active development; please report issues on GitHub.
+
 **Kuzgun** (Turkish for *raven*) is a lightweight, highly customizable Windows browser for developers and security
 people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is available in Turkish and English
 (Settings → General → Language).

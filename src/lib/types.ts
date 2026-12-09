@@ -121,6 +121,7 @@ export interface NewTabShortcut {
 
 export interface Config {
   general: {
+    ask_default_browser: boolean;
     language: "tr" | "en";
     search_engine: string;
     homepage: string;

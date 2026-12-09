@@ -77,6 +77,8 @@ pub struct General {
     pub search_engine: String,
     pub homepage: String,
     pub restore_session: bool,
+    /// Kuzgun varsayılan tarayıcı değilse açılışta sor.
+    pub ask_default_browser: bool,
     pub save_passwords: bool,
     pub autofill: bool,
 }
