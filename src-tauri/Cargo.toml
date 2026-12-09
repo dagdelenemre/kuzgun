@@ -2,7 +2,8 @@
 name = "kuzgun"
 version = "0.1.0"
 description = "Kuzgun — hafif, özelleştirilebilir, güvenlik odaklı tarayıcı"
-authors = ["kuzgun"]
+authors = ["Kuzgun katkıcıları"]
+license = "MPL-2.0"
 edition = "2024"
 
 [lib]

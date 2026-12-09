@@ -1,4 +1,6 @@
-# Kuzgun
+<p align="center"><img src="docs/brand/kuzgun-logo.svg" width="128" alt="Kuzgun logosu"></p>
+
+<h1 align="center">Kuzgun</h1>
 
 Hafif, ultra özelleştirilebilir, geliştirici ve siber güvenlik odaklı bir Windows tarayıcısı.
 Tauri 2 (Rust) ve sistemdeki WebView2 motoruyla çalışır. Tasarım kararları ve yol haritası: [docs/KARARLAR.md](docs/KARARLAR.md).
@@ -90,3 +92,21 @@ Sertifika hataları yalnızca o alan Proxy modundayken ve bu izin açıkken kabu
 | `%LOCALAPPDATA%\dev.kuzgun.browser\session.json` | Açık sekmeler |
 | `%LOCALAPPDATA%\dev.kuzgun.browser\kuzgun.db` | Geçmiş ve yer imleri (SQLite) |
 | `%LOCALAPPDATA%\dev.kuzgun.browser\workspaces\<id>\` | Çalışma alanının tarayıcı verisi |
+
+## Lisans
+Kuzgun, [Mozilla Public License 2.0](LICENSE) ile lisanslanmış özgür yazılımdır. Logo ve marka görselleri
+(`docs/brand/`, `src-tauri/icons/`, `src-tauri/installer/`) de aynı lisansla dağıtılır.
+
+Kısaca: Kuzgun'u kullanabilir, değiştirebilir ve dağıtabilirsin. Kuzgun'un bir dosyasını değiştirip dağıtırsan
+o dosyanın kaynağını MPL-2.0 ile açık tutman gerekir; kendi yazdığın ayrı dosyalar (ör. modüllerin, temaların) senin
+seçtiğin lisansla kalabilir.
+
+```
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+```
+
+Kuzgun'un kullandığı üçüncü taraf bileşenler kendi lisanslarıyla gelir (Tauri, Arti, adblock-rust, boringtun, smoltcp,
+Svelte…); ayrıntılar `src-tauri/Cargo.lock` ve `pnpm-lock.yaml` içindeki paketlerin kendi lisans dosyalarında.
+Engelleme listeleri (EasyList, uBlock) tarayıcıyla dağıtılmaz, çalışırken indirilir.
+

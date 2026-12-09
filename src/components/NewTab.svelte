@@ -6,6 +6,7 @@
   import { openInput } from "../lib/actions";
   import { ipc } from "../lib/ipc";
   import { hostOf } from "../lib/url";
+  import logo from "../assets/logo.svg";
 
   // Yeni sekme sayfası kabuk içinde çizilir: hiçbir web süreci açılmaz, bellek maliyeti sıfıra yakındır.
   let now = $state(new Date());
@@ -38,6 +39,7 @@
 </script>
 
 <div class="newtab">
+  <img class="logo" src={logo} alt="Kuzgun" width="72" height="72" draggable="false" />
   {#if cfg.show_clock}
     <div class="clock">{time}</div>
     <div class="greet">{greeting}</div>
@@ -69,6 +71,13 @@
     gap: 14px;
     padding: 24px;
     padding-bottom: 12vh;
+  }
+  .logo {
+    width: 72px;
+    height: 72px;
+    margin-bottom: -6px;
+    filter: drop-shadow(0 8px 24px rgba(91, 92, 240, 0.35));
+    user-select: none;
   }
   .clock {
     font-size: 64px;

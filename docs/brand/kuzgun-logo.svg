@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Kuzgun logosu: canlı zemin üzerinde faset faset (low-poly) kuzgun, arkada ay. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9d6bff"/>
+      <stop offset="0.55" stop-color="#5b5cf0"/>
+      <stop offset="1" stop-color="#1fb6e8"/>
+    </linearGradient>
+    <radialGradient id="moon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.36"/>
+      <stop offset="0.72" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="eye" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#b9f3ff"/>
+      <stop offset="1" stop-color="#3fd4ff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="tile">
+      <rect x="64" y="64" width="896" height="896" rx="228"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#bg)"/>
+    <circle cx="590" cy="470" r="345" fill="url(#moon)"/>
+
+    <!-- Fasetler: her biri kendi rengiyle konturlanır, aralarında boşluk kalmaz. Işık sol üstten. -->
+    <g stroke-width="2.5" stroke-linejoin="round">
+      <!-- kafa -->
+      <polygon points="365,455 470,355 505,500" fill="#2c3152" stroke="#2c3152"/>
+      <polygon points="470,355 600,330 620,455" fill="#373d6a" stroke="#373d6a"/>
+      <polygon points="470,355 620,455 505,500" fill="#272b4e" stroke="#272b4e"/>
+      <polygon points="600,330 690,365 620,455" fill="#2f3562" stroke="#2f3562"/>
+      <polygon points="690,365 712,515 620,455" fill="#1f2343" stroke="#1f2343"/>
+      <polygon points="620,455 712,515 690,552" fill="#191c37" stroke="#191c37"/>
+      <polygon points="505,500 620,455 690,552" fill="#1d2140" stroke="#1d2140"/>
+      <!-- ense ve sırt -->
+      <polygon points="300,590 365,455 505,500" fill="#232746" stroke="#232746"/>
+      <polygon points="300,590 505,500 430,660" fill="#1b1e3a" stroke="#1b1e3a"/>
+      <polygon points="250,760 300,590 430,660" fill="#171a33" stroke="#171a33"/>
+      <polygon points="250,760 430,660 420,860" fill="#14172e" stroke="#14172e"/>
+      <polygon points="200,980 250,760 420,860" fill="#111329" stroke="#111329"/>
+      <polygon points="200,980 420,860 470,980" fill="#0f1125" stroke="#0f1125"/>
+      <!-- boyun ortası -->
+      <polygon points="505,500 560,690 430,660" fill="#15182f" stroke="#15182f"/>
+      <polygon points="430,660 560,690 420,860" fill="#12152b" stroke="#12152b"/>
+      <polygon points="560,690 580,860 420,860" fill="#101227" stroke="#101227"/>
+      <polygon points="420,860 580,860 470,980" fill="#0e1023" stroke="#0e1023"/>
+      <polygon points="470,980 580,860 740,980" fill="#0c0e1f" stroke="#0c0e1f"/>
+      <!-- gırtlak tüyleri (kuzgunun dağınık "sakalı") -->
+      <polygon points="505,500 690,552 560,690" fill="#171a33" stroke="#171a33"/>
+      <polygon points="690,552 718,598 676,606" fill="#12142b" stroke="#12142b"/>
+      <polygon points="690,552 676,606 560,690" fill="#14172f" stroke="#14172f"/>
+      <polygon points="676,606 704,664 660,672" fill="#101227" stroke="#101227"/>
+      <polygon points="676,606 660,672 560,690" fill="#12142b" stroke="#12142b"/>
+      <polygon points="660,672 682,736 640,744" fill="#0f1124" stroke="#0f1124"/>
+      <polygon points="660,672 640,744 560,690" fill="#101226" stroke="#101226"/>
+      <polygon points="560,690 640,744 580,860" fill="#0e1022" stroke="#0e1022"/>
+      <polygon points="640,744 706,850 580,860" fill="#0d0f20" stroke="#0d0f20"/>
+      <polygon points="580,860 706,850 740,980" fill="#0b0d1c" stroke="#0b0d1c"/>
+    </g>
+
+    <!-- Gaga: kalın, ucu hafif kıvrık -->
+    <polygon points="690,365 902,500 884,522 712,515" fill="#0b0c17" stroke="#0b0c17" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon points="712,515 862,527 690,552" fill="#07080f" stroke="#07080f" stroke-width="2.5" stroke-linejoin="round"/>
+    <polyline points="690,365 902,500" fill="none" stroke="#7079cc" stroke-width="7" stroke-linecap="round" opacity="0.5"/>
+
+    <!-- Ay ışığı: tepe ve ense kenarı -->
+    <polyline points="250,760 300,590 365,455 470,355 600,330 690,365" fill="none" stroke="#d3d7ff" stroke-width="8"
+      stroke-linejoin="round" stroke-linecap="round" opacity="0.42"/>
+
+    <!-- Göz -->
+    <circle cx="606" cy="432" r="50" fill="url(#eye)" opacity="0.55"/>
+    <circle cx="606" cy="432" r="23" fill="#dcfcff"/>
+    <circle cx="610" cy="432" r="11.5" fill="#0b0c17"/>
+  </g>
+</svg>

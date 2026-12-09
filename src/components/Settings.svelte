@@ -9,6 +9,7 @@
   import { t } from "../lib/i18n.svelte";
   import { allActions, themeNames } from "../lib/actions";
   import { comboFromEvent, normalizeCombo } from "../lib/keys";
+  import logo from "../assets/logo.svg";
 
   const SECTIONS = ["appearance", "layout", "general", "performance", "network", "privacy", "extensions", "plugins", "keys"] as const;
   type Section = (typeof SECTIONS)[number];
@@ -114,7 +115,7 @@
 
 <div class="settings">
   <nav>
-    <h2>{t("settings.title")}</h2>
+    <h2><img src={logo} alt="" width="26" height="26" /> {t("settings.title")}</h2>
     {#each SECTIONS as s (s)}
       <button class:on={section === s} onclick={() => (section = s)}>{t(`settings.s.${s}`)}</button>
     {/each}
@@ -254,6 +255,9 @@
     border-right: 1px solid var(--k-border);
   }
   nav h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     margin: 0 10px 14px;
     font-size: 1.2em;
     font-weight: 600;
