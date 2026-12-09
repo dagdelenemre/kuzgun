@@ -4,6 +4,10 @@
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
+  "description": "Hafif, ultra özelleştirilebilir, gizlilik ve siber güvenlik odaklı Windows tarayıcısı",
+  "license": "MPL-2.0",
+  "repository": "github:dagdelenemre/kuzgun",
+  "packageManager": "pnpm@11.2.2",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

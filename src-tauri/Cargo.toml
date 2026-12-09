@@ -1,6 +1,7 @@
 [package]
 name = "kuzgun"
 version = "0.2.0"
+repository = "https://github.com/dagdelenemre/kuzgun"
 description = "Kuzgun — hafif, özelleştirilebilir, güvenlik odaklı tarayıcı"
 authors = ["Kuzgun katkıcıları"]
 license = "MPL-2.0"

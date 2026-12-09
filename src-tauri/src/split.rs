@@ -58,10 +58,18 @@ pub fn rects(ids: &[u64], layout: Layout, area: RECT, gap: i32) -> Vec<(u64, REC
     }
     let (w, h) = (area.right - area.left, area.bottom - area.top);
     let cols = |ids: &[u64], top: i32, bottom: i32, left: i32, width: i32| -> Vec<(u64, RECT)> {
-        cuts(left, width, ids.len() as i32, gap).into_iter().zip(ids).map(|((a, b), id)| (*id, rect(a, top, b, bottom))).collect()
+        cuts(left, width, ids.len() as i32, gap)
+            .into_iter()
+            .zip(ids)
+            .map(|((a, b), id)| (*id, rect(a, top, b, bottom)))
+            .collect()
     };
     let rows = |ids: &[u64], left: i32, right: i32, top: i32, height: i32| -> Vec<(u64, RECT)> {
-        cuts(top, height, ids.len() as i32, gap).into_iter().zip(ids).map(|((a, b), id)| (*id, rect(left, a, right, b))).collect()
+        cuts(top, height, ids.len() as i32, gap)
+            .into_iter()
+            .zip(ids)
+            .map(|((a, b), id)| (*id, rect(left, a, right, b)))
+            .collect()
     };
     match (layout, n) {
         (Layout::Rows, _) => rows(ids, area.left, area.right, area.top, h),

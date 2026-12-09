@@ -32,12 +32,8 @@ fn endpoint(app: &AppHandle) -> Result<tauri::Url, String> {
 
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     let url = endpoint(app)?;
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![url])
-        .map_err(|e| e.to_string())?
-        .build()
-        .map_err(|e| e.to_string())?;
+    let updater =
+        app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
     updater.check().await.map_err(|e| e.to_string())
 }
 

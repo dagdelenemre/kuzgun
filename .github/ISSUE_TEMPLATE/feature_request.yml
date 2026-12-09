@@ -1,0 +1,27 @@
+name: Özellik önerisi / Feature request
+description: Yeni bir fikir ya da iyileştirme
+labels: ["öneri"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Hangi sorunu çözüyor?
+      description: Bu özellik olmadan neyi yapamıyorsun ya da zor yapıyorsun?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Önerin
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Düşündüğün alternatifler
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Kontrol
+      options:
+        - label: Bu bir modül (JS API) ya da tema olarak da yapılabilir mi diye düşündüm (docs/MODULLER.md)

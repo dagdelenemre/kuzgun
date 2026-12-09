@@ -4,7 +4,7 @@
 //! seçilir: kabuktan keyfi bir komut satırı gelmez.
 
 use base64::Engine;
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -85,12 +85,7 @@ pub fn term_open(app: AppHandle, kind: String, cols: u16, rows: u16) -> R<u32> {
                 }
             }
         }
-        let code = SESSIONS
-            .lock()
-            .unwrap()
-            .remove(&id)
-            .and_then(|mut s| s.child.wait().ok())
-            .map(|st| st.exit_code());
+        let code = SESSIONS.lock().unwrap().remove(&id).and_then(|mut s| s.child.wait().ok()).map(|st| st.exit_code());
         let _ = app.emit("term-exit", serde_json::json!({ "id": id, "code": code }));
     });
     Ok(id)
@@ -132,7 +127,10 @@ pub struct KaliStatus {
 
 /// `wsl -l -q` çıktısı UTF-16LE gelir.
 fn decode_wsl(bytes: &[u8]) -> String {
-    if bytes.len() >= 2 && bytes.len() % 2 == 0 && bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count() * 2 >= bytes.len() / 2 {
+    if bytes.len() >= 2
+        && bytes.len() % 2 == 0
+        && bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count() * 2 >= bytes.len() / 2
+    {
         let u: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         String::from_utf16_lossy(&u)
     } else {
@@ -179,7 +177,8 @@ mod tests {
 
     #[test]
     fn conpty_runs_cmd_and_returns_output() {
-        let pair = native_pty_system().openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
+        let pair =
+            native_pty_system().openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
         let mut c = CommandBuilder::new("cmd.exe");
         c.args(["/c", "echo kuzgun-pty-ok"]);
         let mut child = pair.slave.spawn_command(c).unwrap();
@@ -192,12 +191,16 @@ mod tests {
             let mut out = Vec::new();
             let mut buf = [0u8; 4096];
             while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 { break; }
+                if n == 0 {
+                    break;
+                }
                 out.extend_from_slice(&buf[..n]);
                 if buf[..n].windows(4).any(|w| w == b"[6n") {
                     let _ = writer.write_all(b"[1;1R");
                 }
-                if String::from_utf8_lossy(&out).contains("kuzgun-pty-ok") { break; }
+                if String::from_utf8_lossy(&out).contains("kuzgun-pty-ok") {
+                    break;
+                }
             }
             let _ = tx.send(out);
         });

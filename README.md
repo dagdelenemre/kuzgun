@@ -2,8 +2,31 @@
 
 <h1 align="center">Kuzgun</h1>
 
-Hafif, ultra özelleştirilebilir, geliştirici ve siber güvenlik odaklı bir Windows tarayıcısı.
-Tauri 2 (Rust) ve sistemdeki WebView2 motoruyla çalışır. Tasarım kararları ve yol haritası: [docs/KARARLAR.md](docs/KARARLAR.md).
+<p align="center">
+  <a href="https://github.com/dagdelenemre/kuzgun/releases/latest"><img src="https://img.shields.io/github/v/release/dagdelenemre/kuzgun?label=s%C3%BCr%C3%BCm" alt="Son sürüm"></a>
+  <a href="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml"><img src="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MPL--2.0-blue" alt="Lisans: MPL-2.0"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Platform">
+</p>
+
+<p align="center">
+  Hafif, ultra özelleştirilebilir, geliştirici ve siber güvenlik odaklı bir Windows tarayıcısı.<br>
+  Tauri 2 (Rust) ve sistemdeki WebView2 motoruyla çalışır.
+</p>
+
+<p align="center"><a href="#english">English</a> · <a href="docs/KARARLAR.md">Tasarım kararları</a> · <a href="CONTRIBUTING.md">Katkı</a> · <a href="SECURITY.md">Güvenlik</a></p>
+
+## İndir
+[Son sürümün](https://github.com/dagdelenemre/kuzgun/releases/latest) `Kuzgun_x.y.z_x64-setup.exe` dosyasını indirip kur.
+Sonraki sürümler uygulama içinden güncellenir (Ayarlar → Genel → Güncellemeler); paketler imzalıdır.
+
+> Kurulum dosyası henüz bir kod imzalama sertifikasıyla imzalı olmadığından Windows SmartScreen "tanınmayan uygulama"
+> uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**. Emin olmak istersen kaynaktan derleyebilirsin (aşağıda).
+
+**Öne çıkanlar:** dikey/yatay sekmeler · çalışma alanları · bölünmüş görünüm · komut paleti · alan başına Tor / WireGuard /
+Anti-DPI / proxy · dahili reklam engelleyici · Chrome eklentileri · DoH · parmak izi koruması · şifreli yerel veri ·
+geliştirici/siber araçları (CDP denetçi, istek tekrarlayıcı, çerez düzenleyici, kod çözücü) · gömülü Kali (WSL2) terminali ·
+CSS temaları ve JS modül API'si · `config.toml` ile her şey.
 
 ## Çalıştırma
 Gereksinimler: Rust 1.92+ (Tor istemcisi Arti için), Node 22+, pnpm, WebView2 Runtime (Windows 11'de hazır gelir).
@@ -147,3 +170,20 @@ Kuzgun'un kullandığı üçüncü taraf bileşenler kendi lisanslarıyla gelir 
 Svelte…); ayrıntılar `src-tauri/Cargo.lock` ve `pnpm-lock.yaml` içindeki paketlerin kendi lisans dosyalarında.
 Engelleme listeleri (EasyList, uBlock) tarayıcıyla dağıtılmaz, çalışırken indirilir.
 
+---
+
+## English
+**Kuzgun** (Turkish for *raven*) is a lightweight, highly customizable Windows browser for developers and security
+people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is available in Turkish and English
+(Settings → General → Language).
+
+- **Tabs & workspaces:** vertical or horizontal tabs, workspaces with their own isolated browser profile, split view, command palette (`Ctrl+K`).
+- **Network per workspace:** direct, Anti-DPI (TLS ClientHello splitting), embedded Tor (Arti), userspace WireGuard, or an upstream proxy such as Burp. If the chosen path fails, it never silently falls back to a direct connection.
+- **Privacy:** built-in adblock-rust engine, DNS-over-HTTPS, WebRTC leak protection, fingerprint noise, DPAPI-encrypted local data.
+- **Tools:** CDP inspector, request repeater, cookie/storage editor, decoder, header rules, user scripts, and an embedded Kali Linux (WSL2) terminal with a tool launcher (`Ctrl+Shift+K`).
+- **Customization:** visual settings, `config.toml` with live reload, CSS themes, JS module API, Chrome extensions.
+- **Updates:** signed auto-updates from GitHub Releases.
+
+Build from source: `pnpm install` then `pnpm tauri dev` (Rust 1.92+, Node 22+, pnpm). Contributions are welcome in English
+or Turkish: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
+Licensed under the [Mozilla Public License 2.0](LICENSE).

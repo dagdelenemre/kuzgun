@@ -333,7 +333,8 @@ impl Browser {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
-                return self.on_env_ready(ws.to_string(), Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)));
+                return self
+                    .on_env_ready(ws.to_string(), Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)));
             }
         };
         let native = self.uses_native(ws);
@@ -470,11 +471,7 @@ impl Browser {
     // ───────────── görünürlük ve yerleşim ─────────────
 
     fn host_rect(&self) -> RECT {
-        if self.fullscreen {
-            webview::client_rect(self.main_hwnd)
-        } else {
-            self.bounds
-        }
+        if self.fullscreen { webview::client_rect(self.main_hwnd) } else { self.bounds }
     }
 
     fn view_rect(&self) -> RECT {
@@ -787,7 +784,11 @@ impl Browser {
         let Some(t) = self.tabs.get_mut(&id) else { return };
         t.info.blocked += 1;
         let now = Instant::now();
-        let due = self.last_blocked_emit.get(&id).map(|l| now.duration_since(*l) >= Duration::from_millis(250)).unwrap_or(true);
+        let due = self
+            .last_blocked_emit
+            .get(&id)
+            .map(|l| now.duration_since(*l) >= Duration::from_millis(250))
+            .unwrap_or(true);
         if due {
             self.last_blocked_emit.insert(id, now);
             self.emit_tab(id);
@@ -888,7 +889,9 @@ impl Browser {
     pub fn split_add(&mut self, tab: u64) {
         let Some(active) = self.visible_target() else { return };
         let ws = self.active_ws.clone();
-        if tab == active || self.tabs.get(&tab).map(|t| t.info.workspace != ws || is_internal(&t.info.url)).unwrap_or(true) {
+        if tab == active
+            || self.tabs.get(&tab).map(|t| t.info.workspace != ws || is_internal(&t.info.url)).unwrap_or(true)
+        {
             return;
         }
         if self.tabs.get(&active).map(|t| is_internal(&t.info.url)).unwrap_or(true) {
@@ -1001,7 +1004,13 @@ impl Browser {
 
     // ───────────── sekme işlemleri ─────────────
 
-    pub fn create_tab(&mut self, url: Option<String>, ws: Option<String>, activate: bool, after_active: bool) -> TabInfo {
+    pub fn create_tab(
+        &mut self,
+        url: Option<String>,
+        ws: Option<String>,
+        activate: bool,
+        after_active: bool,
+    ) -> TabInfo {
         let info = self.create_tab_inner(url, ws, after_active);
         if activate {
             self.activate(info.id);
@@ -1112,7 +1121,12 @@ impl Browser {
             p.complete(None);
         }
         if !is_internal(&tab.info.url) {
-            self.closed.push(ClosedTab { workspace: ws.clone(), url: tab.info.url.clone(), index: pos, pinned: tab.info.pinned });
+            self.closed.push(ClosedTab {
+                workspace: ws.clone(),
+                url: tab.info.url.clone(),
+                index: pos,
+                pinned: tab.info.pinned,
+            });
             if self.closed.len() > CLOSED_LIMIT {
                 self.closed.remove(0);
             }
@@ -1247,10 +1261,7 @@ impl Browser {
 
     /// Aktif sekme bir web sayfası mı (yeni sekme sayfası değil)?
     pub fn snapshot_active_is_web(&self) -> bool {
-        self.visible_target()
-            .and_then(|id| self.tabs.get(&id))
-            .map(|t| !is_internal(&t.info.url))
-            .unwrap_or(false)
+        self.visible_target().and_then(|id| self.tabs.get(&id)).map(|t| !is_internal(&t.info.url)).unwrap_or(false)
     }
 
     // ───────────── anlık görüntü / dondurma ─────────────
@@ -1407,10 +1418,13 @@ impl Browser {
                     let present = id.as_ref().is_some_and(|id| installed.iter().any(|(i, _, _)| i == id));
                     if !present {
                         let path2 = path.clone();
-                        v.ext_add(path, Box::new(move |r| match r {
-                            Ok((id, _)) => crate::ext::remember(&path2, &id),
-                            Err(e) => eprintln!("[kuzgun] eklenti kurulamadı ({path2}): {e}"),
-                        }));
+                        v.ext_add(
+                            path,
+                            Box::new(move |r| match r {
+                                Ok((id, _)) => crate::ext::remember(&path2, &id),
+                                Err(e) => eprintln!("[kuzgun] eklenti kurulamadı ({path2}): {e}"),
+                            }),
+                        );
                     }
                 }
                 for (id, _, _) in &installed {
@@ -1428,11 +1442,14 @@ impl Browser {
         for ws in workspaces {
             if let Some(v) = self.any_view_in(&ws) {
                 let p = path.to_string();
-                v.ext_add(path, Box::new(move |r| {
-                    if let Ok((id, _)) = r {
-                        crate::ext::remember(&p, &id);
-                    }
-                }));
+                v.ext_add(
+                    path,
+                    Box::new(move |r| {
+                        if let Ok((id, _)) = r {
+                            crate::ext::remember(&p, &id);
+                        }
+                    }),
+                );
             }
         }
     }
@@ -1471,7 +1488,13 @@ impl Browser {
         }
     }
 
-    pub fn cdp_call(&mut self, id: u64, method: &str, params: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+    pub fn cdp_call(
+        &mut self,
+        id: u64,
+        method: &str,
+        params: &str,
+        done: Box<dyn FnOnce(Result<String, String>) + Send>,
+    ) {
         match self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
             Some(v) => v.cdp_call(method, params, done),
             None => done(Err("sekme yüklü değil".into())),
@@ -1519,7 +1542,8 @@ impl Browser {
         if !self.workspaces.iter().any(|w| w.id == id) {
             return;
         }
-        let target = self.active.get(id).copied().flatten().or_else(|| self.order.get(id).and_then(|o| o.first().copied()));
+        let target =
+            self.active.get(id).copied().flatten().or_else(|| self.order.get(id).and_then(|o| o.first().copied()));
         match target {
             Some(t) => self.activate(t),
             None => {
@@ -1551,7 +1575,10 @@ impl Browser {
             let idle = now.duration_since(since);
             if perf.discard_after_secs > 0 && idle >= Duration::from_secs(perf.discard_after_secs) {
                 discard.push(t.info.id);
-            } else if perf.suspend_after_secs > 0 && !t.suspended && idle >= Duration::from_secs(perf.suspend_after_secs) {
+            } else if perf.suspend_after_secs > 0
+                && !t.suspended
+                && idle >= Duration::from_secs(perf.suspend_after_secs)
+            {
                 suspend.push(t.info.id);
             }
         }
@@ -1643,7 +1670,8 @@ impl Browser {
     fn restore(&mut self) {
         let session: Session = self.read_session().unwrap_or_default();
 
-        self.workspaces = if session.workspaces.is_empty() { vec![self.default_workspace()] } else { session.workspaces };
+        self.workspaces =
+            if session.workspaces.is_empty() { vec![self.default_workspace()] } else { session.workspaces };
         self.next_id = session.next_id.max(1);
         let keep_all = self.config.general.restore_session;
 

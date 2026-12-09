@@ -337,7 +337,9 @@ pub fn adblock_toggle_site(app: AppHandle, url: String) -> R<bool> {
 
 #[tauri::command]
 pub fn adblock_update(app: AppHandle) -> R<()> {
-    browser::call(&app, |b| crate::adblock::update(&b.app, b.paths.adblock_dir(), b.config.privacy.adblock_lists.clone()))
+    browser::call(&app, |b| {
+        crate::adblock::update(&b.app, b.paths.adblock_dir(), b.config.privacy.adblock_lists.clone())
+    })
 }
 
 // ───────────── siber araçlar ─────────────
@@ -564,9 +566,13 @@ pub async fn extension_set_enabled(app: AppHandle, id: String, enabled: bool) ->
     browser::call(&app, move |b| {
         let ws = b.active_workspace();
         match b.any_view_in(&ws) {
-            Some(v) => v.ext_update(id, Some(enabled), Box::new(move |r| {
-                let _ = tx.send(r);
-            })),
+            Some(v) => v.ext_update(
+                id,
+                Some(enabled),
+                Box::new(move |r| {
+                    let _ = tx.send(r);
+                }),
+            ),
             None => {
                 let _ = tx.send(Err("bu alanda açık sayfa yok".into()));
             }

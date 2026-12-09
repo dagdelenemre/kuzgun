@@ -27,10 +27,8 @@ static RULES_FILE: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 pub fn load_rules(file: &Path) {
     *RULES_FILE.write().unwrap() = Some(file.to_path_buf());
-    let rules: Vec<HeaderRule> = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let rules: Vec<HeaderRule> =
+        std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     *RULES.write().unwrap() = rules;
 }
 
@@ -58,7 +56,8 @@ fn host_matches(url: &str, pattern: &str) -> bool {
     }
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host).split(':').next().unwrap_or("").to_ascii_lowercase();
+    let host =
+        host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host).split(':').next().unwrap_or("").to_ascii_lowercase();
     let p = p.trim_start_matches("*.");
     host == p || host.ends_with(&format!(".{p}"))
 }
@@ -112,7 +111,8 @@ pub async fn repeat(proxy_port: u16, req: RepeatRequest) -> Result<RepeatRespons
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;
-    let method = reqwest::Method::from_bytes(req.method.trim().to_ascii_uppercase().as_bytes()).map_err(|_| "geçersiz yöntem")?;
+    let method = reqwest::Method::from_bytes(req.method.trim().to_ascii_uppercase().as_bytes())
+        .map_err(|_| "geçersiz yöntem")?;
     let mut rb = client.request(method, req.url.trim());
     for (k, v) in &req.headers {
         let k = k.trim();
@@ -173,9 +173,27 @@ mod tests {
     #[test]
     fn changes_respect_enabled_and_action() {
         *RULES.write().unwrap() = vec![
-            HeaderRule { enabled: true, host: "example.com".into(), action: "set".into(), name: "X-Test".into(), value: "1".into() },
-            HeaderRule { enabled: true, host: "*".into(), action: "remove".into(), name: "Referer".into(), value: String::new() },
-            HeaderRule { enabled: false, host: "*".into(), action: "set".into(), name: "X-Off".into(), value: "x".into() },
+            HeaderRule {
+                enabled: true,
+                host: "example.com".into(),
+                action: "set".into(),
+                name: "X-Test".into(),
+                value: "1".into(),
+            },
+            HeaderRule {
+                enabled: true,
+                host: "*".into(),
+                action: "remove".into(),
+                name: "Referer".into(),
+                value: String::new(),
+            },
+            HeaderRule {
+                enabled: false,
+                host: "*".into(),
+                action: "set".into(),
+                name: "X-Off".into(),
+                value: "x".into(),
+            },
         ];
         let c = changes_for("https://www.example.com/");
         assert_eq!(c, vec![("X-Test".to_string(), Some("1".to_string())), ("Referer".to_string(), None)]);

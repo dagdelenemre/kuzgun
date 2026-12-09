@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Güvenlik açığı bildir / Report a vulnerability
+    url: https://github.com/dagdelenemre/kuzgun/security/advisories/new
+    about: Güvenlik açıklarını lütfen herkese açık issue yerine buradan, gizlice bildir.
+  - name: Soru ve sohbet / Questions
+    url: https://github.com/dagdelenemre/kuzgun/discussions
+    about: Kullanım soruları ve fikir alışverişi için Discussions.

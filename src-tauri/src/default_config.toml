@@ -17,7 +17,7 @@ autofill = true
 # endpoint: sürüm bilgisinin (latest.json) adresi, örn. GitHub Releases:
 #   "https://github.com/KULLANICI/kuzgun/releases/latest/download/latest.json"
 auto_check = true
-endpoint = ""
+endpoint = "https://github.com/dagdelenemre/kuzgun/releases/latest/download/latest.json"
 
 [search]
 # Tor modundaki alanlarda arama: .onion adresi Tor ağından hiç çıkmaz (çıkış düğümü yok, daha hızlı ve

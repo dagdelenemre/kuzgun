@@ -1,0 +1,48 @@
+name: Hata bildirimi / Bug report
+description: Bir şey beklendiği gibi çalışmıyor
+labels: ["hata"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Güvenlik açığı mı? Buraya değil, **Security → Report a vulnerability** yoluyla bildir.
+  - type: textarea
+    id: what
+    attributes:
+      label: Ne oldu?
+      description: Ne bekliyordun, ne oldu?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Yeniden üretme adımları
+      placeholder: |
+        1. Ağ modunu Tor yap
+        2. ... adresini aç
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kuzgun sürümü
+      description: Ayarlar → Genel → Güncellemeler
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Ağ modu
+      options: ["Doğrudan", "Anti-DPI", "Tor", "WireGuard", "Proxy", "İlgisiz"]
+  - type: input
+    id: os
+    attributes:
+      label: Windows sürümü
+      placeholder: "Windows 11 24H2"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Ekran görüntüsü / günlük
+      description: Kişisel veri (adres, çerez, IP) içermediğinden emin ol.

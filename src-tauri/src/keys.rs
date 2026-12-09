@@ -15,15 +15,17 @@ pub fn normalize(combo: &str) -> String {
         .split('+')
         .map(|p| p.trim())
         .filter(|p| !p.is_empty())
-        .map(|p| match p {
-            "control" => "ctrl",
-            "cmd" | "win" | "super" => "meta",
-            "option" => "alt",
-            "escape" => "esc",
-            "plus" => "=",
-            o => o,
-        }
-        .to_string())
+        .map(|p| {
+            match p {
+                "control" => "ctrl",
+                "cmd" | "win" | "super" => "meta",
+                "option" => "alt",
+                "escape" => "esc",
+                "plus" => "=",
+                o => o,
+            }
+            .to_string()
+        })
         .collect();
     let mut out: Vec<String> = MODS.iter().filter(|m| parts.iter().any(|p| p == *m)).map(|m| m.to_string()).collect();
     out.extend(parts.into_iter().filter(|p| !MODS.contains(&p.as_str())));

@@ -57,9 +57,10 @@ impl Tor {
         self.client
             .get_or_try_init(|| async {
                 self.set_status("starting", 0.0, String::new());
-                let cfg: TorClientConfig = TorClientConfigBuilder::from_directories(self.dir.join("state"), self.dir.join("cache"))
-                    .build()
-                    .map_err(|e| e.to_string())?;
+                let cfg: TorClientConfig =
+                    TorClientConfigBuilder::from_directories(self.dir.join("state"), self.dir.join("cache"))
+                        .build()
+                        .map_err(|e| e.to_string())?;
                 let client = TorClient::builder().config(cfg).create_unbootstrapped().map_err(|e| e.to_string())?;
 
                 // İlerlemeyi kabuğa bildir.

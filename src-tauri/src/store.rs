@@ -55,10 +55,7 @@ pub struct ImportResult {
 }
 
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 /// Kaydedilmeye değer bir adres mi? (iç sayfalar, about:, data: vb. hariç)
@@ -118,7 +115,8 @@ pub fn open_store(dir: &Path, encrypt: bool) -> Result<Store, String> {
         } else if plain.exists() {
             // Taşıma: WAL'ı boşalt, tek dosya biçimine çevir, belleğe al.
             let mut file = Connection::open(&plain).map_err(|e| e.to_string())?;
-            file.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;").map_err(|e| e.to_string())?;
+            file.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;")
+                .map_err(|e| e.to_string())?;
             let bytes = file.serialize(MAIN_DB).map_err(|e| e.to_string())?.to_vec();
             drop(file);
             cleanup = Some(plain.clone());
@@ -129,7 +127,12 @@ pub fn open_store(dir: &Path, encrypt: bool) -> Result<Store, String> {
         conn.execute_batch("PRAGMA journal_mode=MEMORY;").map_err(|e| e.to_string())?;
         init_schema(&conn).map_err(|e| e.to_string())?;
         let migrated = cleanup.is_some();
-        Ok(Store { conn: Mutex::new(conn), enc_path: Some(enc), dirty: AtomicBool::new(migrated), cleanup: Mutex::new(cleanup) })
+        Ok(Store {
+            conn: Mutex::new(conn),
+            enc_path: Some(enc),
+            dirty: AtomicBool::new(migrated),
+            cleanup: Mutex::new(cleanup),
+        })
     } else {
         if enc.exists() && !plain.exists() {
             // Şifreleme kapatıldı: şifreli kopyayı düz dosyaya çevir.
@@ -383,9 +386,7 @@ impl Store {
                     Err(e) => res.warnings.push(format!("Geçmiş okunamadı: {e}")),
                 }
             }
-            Err(e) => res
-                .warnings
-                .push(format!("Geçmiş dosyası kopyalanamadı (Brave'i kapatıp tekrar dene): {e}")),
+            Err(e) => res.warnings.push(format!("Geçmiş dosyası kopyalanamadı (Brave'i kapatıp tekrar dene): {e}")),
         }
         Ok(res)
     }
@@ -399,7 +400,14 @@ impl Store {
         // Chromium zamanı: 1601-01-01'den beri mikro saniye.
         const EPOCH_DELTA_MS: i64 = 11_644_473_600_000;
         let rows: Vec<(String, String, i64, i64)> = st
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)? / 1000 - EPOCH_DELTA_MS)))?
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)? / 1000 - EPOCH_DELTA_MS,
+                ))
+            })?
             .filter_map(Result::ok)
             .filter(|(u, ..)| recordable(u))
             .collect();

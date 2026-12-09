@@ -9,9 +9,9 @@
 
 use crate::adblock;
 use crate::browser;
-use crate::tools;
 use crate::config::Config;
 use crate::keys;
+use crate::tools;
 use base64::Engine;
 use std::path::Path;
 use tauri::{AppHandle, Emitter};
@@ -757,12 +757,18 @@ impl View {
     }
 
     /// Chrome DevTools Protocol yöntemi çağırır; sonuç JSON metni olarak döner.
-    pub fn cdp_call(&self, method: &str, params: &str, done: Box<dyn FnOnce(std::result::Result<String, String>) + Send>) {
+    pub fn cdp_call(
+        &self,
+        method: &str,
+        params: &str,
+        done: Box<dyn FnOnce(std::result::Result<String, String>) + Send>,
+    ) {
         let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
             done(hr.map(|_| json).map_err(|e| e.message().to_string()));
             Ok(())
         }));
-        let r = unsafe { self.core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), &handler) };
+        let r =
+            unsafe { self.core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), &handler) };
         if let Err(e) = r {
             eprintln!("[kuzgun] CDP çağrısı başarısız ({method}): {e}");
         }
@@ -773,7 +779,9 @@ impl View {
         self.cdp_unsubscribe();
         let mut subs = self.cdp.borrow_mut();
         for ev in events {
-            let Ok(recv) = (unsafe { self.core.GetDevToolsProtocolEventReceiver(&HSTRING::from(ev.as_str())) }) else { continue };
+            let Ok(recv) = (unsafe { self.core.GetDevToolsProtocolEventReceiver(&HSTRING::from(ev.as_str())) }) else {
+                continue;
+            };
             let app = app.clone();
             let name = ev.clone();
             let mut tok: Token = 0;
@@ -782,10 +790,8 @@ impl View {
                     &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
                         if let Some(a) = args {
                             let params = take_string(|p| a.ParameterObjectAsJson(p));
-                            let _ = app.emit(
-                                "cdp-event",
-                                serde_json::json!({ "tab": id, "event": name, "params": params }),
-                            );
+                            let _ = app
+                                .emit("cdp-event", serde_json::json!({ "tab": id, "event": name, "params": params }));
                         }
                         Ok(())
                     })),
@@ -876,13 +882,20 @@ impl View {
     }
 
     /// Kimliği verilen eklentiyi kaldırır (`enable` None) ya da etkinleştirir/kapatır.
-    pub fn ext_update(&self, id: String, enable: Option<bool>, done: Box<dyn FnOnce(std::result::Result<(), String>) + Send>) {
+    pub fn ext_update(
+        &self,
+        id: String,
+        enable: Option<bool>,
+        done: Box<dyn FnOnce(std::result::Result<(), String>) + Send>,
+    ) {
         let Some(p7) = self.profile7() else { return done(Err("eklenti API'si yok".into())) };
         let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |hr, list| {
             let found = hr.ok().and(list).and_then(|list| {
                 let mut n = 0u32;
                 unsafe { list.Count(&mut n) }.ok()?;
-                (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).find(|e| take_string(|p| unsafe { e.Id(p) }) == id)
+                (0..n)
+                    .filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok())
+                    .find(|e| take_string(|p| unsafe { e.Id(p) }) == id)
             });
             let Some(e) = found else {
                 done(Err("eklenti bulunamadı".into()));

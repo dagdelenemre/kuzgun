@@ -66,7 +66,10 @@ pub fn parse(file: &str, text: &str) -> UserScript {
     for line in text.lines().take(80) {
         let l = line.trim().trim_start_matches("//").trim_start_matches("/*").trim_start_matches('*').trim();
         let Some(rest) = l.strip_prefix('@') else { continue };
-        let (key, val) = rest.split_once(char::is_whitespace).map(|(k, v)| (k, v.trim().trim_end_matches("*/").trim())).unwrap_or((rest, ""));
+        let (key, val) = rest
+            .split_once(char::is_whitespace)
+            .map(|(k, v)| (k, v.trim().trim_end_matches("*/").trim()))
+            .unwrap_or((rest, ""));
         match key {
             "name" if !val.is_empty() => s.name = val.to_string(),
             "match" | "include" if !val.is_empty() => s.matches.push(val.to_string()),
@@ -85,7 +88,8 @@ pub fn parse(file: &str, text: &str) -> UserScript {
 pub fn load(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     *DIR.write().unwrap() = Some(dir.to_path_buf());
-    let state: State = std::fs::read_to_string(state_file(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let state: State =
+        std::fs::read_to_string(state_file(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut out: Vec<UserScript> = std::fs::read_dir(dir)
         .map(|rd| {
             rd.flatten()
@@ -116,13 +120,15 @@ pub fn dir() -> Option<PathBuf> {
 
 pub fn set_enabled(file: &str, enabled: bool) -> Result<(), String> {
     let dir = dir().ok_or("betik klasörü yok")?;
-    let mut state: State = std::fs::read_to_string(state_file(&dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut state: State =
+        std::fs::read_to_string(state_file(&dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if enabled {
         state.disabled.remove(file);
     } else {
         state.disabled.insert(file.to_string());
     }
-    std::fs::write(state_file(&dir), serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(state_file(&dir), serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
     load(&dir);
     Ok(())
 }
@@ -130,13 +136,16 @@ pub fn set_enabled(file: &str, enabled: bool) -> Result<(), String> {
 /// Bu site için şablon dosya oluşturur ve yolunu döndürür.
 pub fn create(host: &str, kind: &str) -> Result<PathBuf, String> {
     let dir = dir().ok_or("betik klasörü yok")?;
-    let safe: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '-' }).collect();
+    let safe: String =
+        host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '-' }).collect();
     let safe = if safe.is_empty() { "yeni".to_string() } else { safe };
     let pattern = if host.is_empty() { "*://*/*".to_string() } else { format!("*://*.{host}/*") };
     let (ext, body) = if kind == "css" {
         (
             "user.css",
-            format!("/* ==UserStyle==\n   @name   {safe} stili\n   @match  {pattern}\n   ==/UserStyle== */\n\nbody {{\n  /* stillerin */\n}}\n"),
+            format!(
+                "/* ==UserStyle==\n   @name   {safe} stili\n   @match  {pattern}\n   ==/UserStyle== */\n\nbody {{\n  /* stillerin */\n}}\n"
+            ),
         )
     } else {
         (
@@ -208,7 +217,10 @@ mod tests {
         assert_eq!(s.excludes, vec!["*://example.com/x/*"]);
         assert_eq!(s.run_at, "document-start");
         assert!(s.noframes);
-        let c = parse("b.user.css", "/* ==UserStyle==\n   @name Koyu\n   @match https://site.org/*\n   ==/UserStyle== */\nbody{}");
+        let c = parse(
+            "b.user.css",
+            "/* ==UserStyle==\n   @name Koyu\n   @match https://site.org/*\n   ==/UserStyle== */\nbody{}",
+        );
         assert_eq!((c.kind.as_str(), c.name.as_str()), ("css", "Koyu"));
         assert_eq!(c.matches, vec!["https://site.org/*"]);
         assert_eq!(parse("c.user.js", "x()").matches, vec!["*://*/*"], "eşleşme yoksa her yer");

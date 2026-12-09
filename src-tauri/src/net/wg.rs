@@ -40,9 +40,8 @@ pub struct WgConf {
 }
 
 fn key(s: &str) -> Result<[u8; 32], String> {
-    let v = base64::engine::general_purpose::STANDARD
-        .decode(s.trim())
-        .map_err(|_| "anahtar base64 değil".to_string())?;
+    let v =
+        base64::engine::general_purpose::STANDARD.decode(s.trim()).map_err(|_| "anahtar base64 değil".to_string())?;
     v.try_into().map_err(|_| "anahtar 32 bayt olmalı".to_string())
 }
 
@@ -111,8 +110,14 @@ impl TxToken for TxT<'_> {
 }
 
 impl Device for VDev {
-    type RxToken<'a> = RxT where Self: 'a;
-    type TxToken<'a> = TxT<'a> where Self: 'a;
+    type RxToken<'a>
+        = RxT
+    where
+        Self: 'a;
+    type TxToken<'a>
+        = TxT<'a>
+    where
+        Self: 'a;
 
     fn receive(&mut self, _t: SInstant) -> Option<(RxT, TxT<'_>)> {
         let p = self.rx.pop_front()?;
@@ -182,7 +187,11 @@ fn now_s(start: Instant) -> SInstant {
 
 impl Wg {
     pub fn new(app: AppHandle) -> Self {
-        Wg { app, running: Mutex::new(None), status: Arc::new(Mutex::new(WgStatus { state: "off", message: String::new() })) }
+        Wg {
+            app,
+            running: Mutex::new(None),
+            status: Arc::new(Mutex::new(WgStatus { state: "off", message: String::new() })),
+        }
     }
 
     pub fn status(&self) -> WgStatus {
@@ -244,7 +253,8 @@ impl Wg {
             Ok(ip) => ip,
             Err(_) => {
                 let (tx, rx) = oneshot::channel();
-                cmd.send(Cmd::Dns { host: host.to_string(), server: dns_server, reply: tx }).map_err(|_| "tünel kapandı")?;
+                cmd.send(Cmd::Dns { host: host.to_string(), server: dns_server, reply: tx })
+                    .map_err(|_| "tünel kapandı")?;
                 let ips = rx.await.map_err(|_| "tünel kapandı")??;
                 *ips.first().ok_or_else(|| format!("{host}: adres bulunamadı"))?
             }
@@ -255,7 +265,12 @@ impl Wg {
     }
 }
 
-async fn bridge(mut app_side: DuplexStream, to_net: mpsc::Sender<Vec<u8>>, mut from_net: mpsc::Receiver<Vec<u8>>, notify: Arc<Notify>) {
+async fn bridge(
+    mut app_side: DuplexStream,
+    to_net: mpsc::Sender<Vec<u8>>,
+    mut from_net: mpsc::Receiver<Vec<u8>>,
+    notify: Arc<Notify>,
+) {
     let mut buf = vec![0u8; 16 * 1024];
     loop {
         tokio::select! {
@@ -343,7 +358,11 @@ async fn run(
                 Ok(n) => {
                     let mut first = true;
                     loop {
-                        let res = if first { tunn.decapsulate(None, &rbuf[..n], &mut obuf) } else { tunn.decapsulate(None, &[], &mut obuf) };
+                        let res = if first {
+                            tunn.decapsulate(None, &rbuf[..n], &mut obuf)
+                        } else {
+                            tunn.decapsulate(None, &[], &mut obuf)
+                        };
                         first = false;
                         match res {
                             TunnResult::WriteToNetwork(p) => {
@@ -370,9 +389,13 @@ async fn run(
         while let Some(c) = inbox.pop_front().or_else(|| cmd_rx.try_recv().ok()) {
             match c {
                 Cmd::Connect { ip, port, reply } => {
-                    let mut sock = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; 256 * 1024]), tcp::SocketBuffer::new(vec![0; 256 * 1024]));
+                    let mut sock = tcp::Socket::new(
+                        tcp::SocketBuffer::new(vec![0; 256 * 1024]),
+                        tcp::SocketBuffer::new(vec![0; 256 * 1024]),
+                    );
                     next_port = if next_port >= 65000 { 40000 } else { next_port + 1 };
-                    if let Err(e) = sock.connect(iface.context(), IpEndpoint::new(IpAddress::from(ip), port), next_port) {
+                    if let Err(e) = sock.connect(iface.context(), IpEndpoint::new(IpAddress::from(ip), port), next_port)
+                    {
                         let _ = reply.send(Err(format!("tünel içi bağlantı: {e}")));
                         continue;
                     }
@@ -399,7 +422,16 @@ async fn run(
                     next_port = if next_port >= 65000 { 40000 } else { next_port + 1 };
                     let _ = sock.bind(next_port);
                     let handle = sockets.add(sock);
-                    queries.push(DnsQ { handle, host, server, sent: false, reply: Some(reply), deadline: Instant::now() + Duration::from_secs(8), ips: vec![], answered: 0 });
+                    queries.push(DnsQ {
+                        handle,
+                        host,
+                        server,
+                        sent: false,
+                        reply: Some(reply),
+                        deadline: Instant::now() + Duration::from_secs(8),
+                        ips: vec![],
+                        answered: 0,
+                    });
                 }
             }
         }
@@ -496,7 +528,11 @@ async fn run(
                 if let Some(r) = q.reply.take() {
                     let mut ips = std::mem::take(&mut q.ips);
                     ips.sort_by_key(|i| i.is_ipv6());
-                    let _ = r.send(if ips.is_empty() { Err(format!("{}: tünel DNS'i yanıt vermedi", q.host)) } else { Ok(ips) });
+                    let _ = r.send(if ips.is_empty() {
+                        Err(format!("{}: tünel DNS'i yanıt vermedi", q.host))
+                    } else {
+                        Ok(ips)
+                    });
                 }
                 sockets.remove(q.handle);
                 return false;

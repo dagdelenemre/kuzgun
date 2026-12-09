@@ -198,10 +198,9 @@ impl Net {
                 .unwrap_or_else(|| self.cfg.read().unwrap().upstream_proxy.clone()),
             _ => String::new(),
         };
-        let _ = self.app.emit(
-            "net-error",
-            serde_json::json!({ "workspace": ws, "mode": mode, "target": target, "message": err }),
-        );
+        let _ = self
+            .app
+            .emit("net-error", serde_json::json!({ "workspace": ws, "mode": mode, "target": target, "message": err }));
     }
 
     /// Alana özel proxy adresi ve sertifika güveni. Proxy modundaysa bağlantılar yenilenir.
@@ -314,10 +313,7 @@ impl Net {
         if use_doh {
             self.doh.resolve(host).await
         } else {
-            tokio::net::lookup_host((host, 0))
-                .await
-                .map(|it| it.map(|a| a.ip()).collect())
-                .map_err(|e| e.to_string())
+            tokio::net::lookup_host((host, 0)).await.map(|it| it.map(|a| a.ip()).collect()).map_err(|e| e.to_string())
         }
     }
 

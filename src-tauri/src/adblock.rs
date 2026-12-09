@@ -179,7 +179,12 @@ pub fn cosmetic_css(page_url: &str) -> Option<String> {
             return None;
         }
         let sels: Vec<&str> = res.hide_selectors.iter().map(String::as_str).filter(|s| !s.contains('{')).collect();
-        Some(sels.chunks(200).map(|c| format!("{}{{display:none!important}}", c.join(","))).collect::<Vec<_>>().join("\n"))
+        Some(
+            sels.chunks(200)
+                .map(|c| format!("{}{{display:none!important}}", c.join(",")))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
     })
 }
 
@@ -190,8 +195,12 @@ mod tests {
     #[test]
     fn blocks_tracker_but_not_page() {
         let mut set = FilterSet::new(false);
-        set.add_filter_list("||tracker.example^
-@@||tracker.example/allowed.js".to_string(), ParseOptions::default());
+        set.add_filter_list(
+            "||tracker.example^
+@@||tracker.example/allowed.js"
+                .to_string(),
+            ParseOptions::default(),
+        );
         let bytes = Engine::new_with_filter_set(set).serialize();
         assert!(install(&bytes));
         assert!(should_block("https://tracker.example/t.js", "https://news.example/", "script"));

@@ -345,7 +345,8 @@ mod tests {
 
     #[test]
     fn user_overrides_merge() {
-        let c = parse("[layout]\ntabs = \"horizontal\"\n[keybindings]\n\"ctrl+t\" = \"\"\n\"ctrl+j\" = \"tab.new\"").unwrap();
+        let c = parse("[layout]\ntabs = \"horizontal\"\n[keybindings]\n\"ctrl+t\" = \"\"\n\"ctrl+j\" = \"tab.new\"")
+            .unwrap();
         assert_eq!(c.layout.tabs, "horizontal");
         assert_eq!(c.layout.sidebar_position, "left");
         assert!(!c.keybindings.contains_key("ctrl+t"));

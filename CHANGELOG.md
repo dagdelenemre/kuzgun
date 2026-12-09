@@ -1,0 +1,25 @@
+# Değişiklik günlüğü
+
+Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
+
+## [0.2.0] — 2026-12-09
+İlk herkese açık sürüm.
+
+### Eklendi
+- **Kali (WSL2) sayfası** (`Ctrl+Shift+K`): gömülü terminal (Kali, root, PowerShell, cmd), tek tıkla Kali kurulumu,
+  hedefe göre doldurulan araç menüsü ve apt araç paketleri.
+- **Otomatik güncelleme:** imzalı paketler, GitHub Releases; açılışta yalnızca bildirir, kurulum onayla.
+- **Hızlı doğrudan mod** (`network.fast_direct`): doğrudan modda yerel proxy atlanır, QUIC/HTTP3 açık.
+- Proxy'li modlarda alan başına çok portlu PAC: Chromium'un proxy başına 32 bağlantı sınırı kalktı.
+- Tor modunda DuckDuckGo .onion araması (`search.tor_engine`).
+- Ağ yolu çalışmazsa bildirim ve kırmızı ağ rozeti (ör. "Burp/ZAP açık mı?").
+- Profil başına tek örnek koruması; `KUZGUN_PROFILE_DIR` ile yalıtılmış / taşınabilir profil.
+- Logo, kurulum markası, kurulumda lisans sayfası; MPL-2.0 lisansı.
+
+### Değişti
+- Mod değişiminde ortam türü değişirse alanın tarayıcı süreçleri otomatik yeniden kurulur, sekmeler yeniden yüklenir.
+
+## [0.1.0]
+İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
+
+[0.2.0]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.0

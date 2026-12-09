@@ -5,14 +5,14 @@ mod config;
 mod crypto;
 mod ext;
 mod instance;
-mod term;
-mod updater;
-mod net;
 mod keys;
-mod split;
+mod net;
 mod plugins;
+mod split;
 mod store;
+mod term;
 mod tools;
+mod updater;
 mod userscripts;
 mod webview;
 
@@ -45,7 +45,8 @@ struct WatcherHolder(#[allow(dead_code)] Mutex<Option<notify::RecommendedWatcher
 fn reload_config(app: &tauri::AppHandle) {
     browser::dispatch(app, |b| {
         use tauri::Emitter;
-        match std::fs::read_to_string(b.paths.config_file()).map_err(|e| e.to_string()).and_then(|t| config::parse(&t)) {
+        match std::fs::read_to_string(b.paths.config_file()).map_err(|e| e.to_string()).and_then(|t| config::parse(&t))
+        {
             Ok(cfg) => b.apply_config(cfg),
             Err(e) => {
                 eprintln!("[kuzgun] config.toml hatalı: {e}");
@@ -68,9 +69,10 @@ fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify
             browser::dispatch(&handle, |b| b.refresh_userscripts());
             return;
         }
-        let relevant = ev.paths.iter().any(|p| {
-            p.file_name().is_some_and(|n| n == "config.toml") || p.extension().is_some_and(|e| e == "css")
-        });
+        let relevant = ev
+            .paths
+            .iter()
+            .any(|p| p.file_name().is_some_and(|n| n == "config.toml") || p.extension().is_some_and(|e| e == "css"));
         if relevant {
             reload_config(&handle);
         }
@@ -141,11 +143,7 @@ pub fn run() {
                 // Kabuğun kendi WebView2 verisi (localStorage vb.) de profil klasöründe dursun.
                 shell = shell.data_directory(paths.data_dir.join("shell"));
             }
-            let shell = shell
-                .transparent(true)
-                .auto_resize()
-                .disable_drag_drop_handler()
-                .on_navigation(is_app_url);
+            let shell = shell.transparent(true).auto_resize().disable_drag_drop_handler().on_navigation(is_app_url);
             win.add_child(shell, LogicalPosition::new(0.0, 0.0), size)?;
 
             let hwnd = win.hwnd()?;
@@ -170,12 +168,14 @@ pub fn run() {
 
             // Sekme uyutma + oturum kaydı zamanlayıcısı.
             let th = handle.clone();
-            std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(10));
-                browser::dispatch(&th, |b| b.tick());
-                // Şifreli depo: değişiklik varsa diske yaz (ana iş parçacığını meşgul etmeden).
-                if let Err(e) = th.state::<store::Store>().persist_if_dirty() {
-                    eprintln!("[kuzgun] veri kaydedilemedi: {e}");
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_secs(10));
+                    browser::dispatch(&th, |b| b.tick());
+                    // Şifreli depo: değişiklik varsa diske yaz (ana iş parçacığını meşgul etmeden).
+                    if let Err(e) = th.state::<store::Store>().persist_if_dirty() {
+                        eprintln!("[kuzgun] veri kaydedilemedi: {e}");
+                    }
                 }
             });
             Ok(())
