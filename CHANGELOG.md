@@ -2,6 +2,12 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Değişti
+- **Yeni logo:** K harfinin üst kolu kalın gagalı bir kuzgun başı; siyah / krem. Uygulama simgeleri, kurulum
+  görselleri, yeni sekme ve ayarlar sayfası güncellendi. Zeminsiz işaret: `docs/brand/kuzgun-mark.svg`.
+
 ## [0.2.1] — 2026-12-10
 
 ### Değişti

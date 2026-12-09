@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 240 712 556" width="712" height="556">
+  <!-- Yalnızca işaret (zeminsiz): koyu zeminlerde fill'i krem yap. -->
+  <g fill="#12131c">
+    <path d="M262 266 Q262 250 278 250 L374 250 Q390 250 390 266 L390 500 A230 230 0 0 1 770 350 L930 420 L742 452 L390 660 L390 758 Q390 774 374 774 L278 774 Q262 774 262 758 Z"/>
+    <path d="M520 637 L640 566 L821 774 L639 774 Z"/>
+  </g>
+  <circle cx="655" cy="372" r="22" fill="#f4f1ea"/>
+</svg>
