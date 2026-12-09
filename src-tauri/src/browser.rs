@@ -6,6 +6,7 @@
 //! bittiğinde çalıştırılır (yeniden giriş/borrow paniklerini önler).
 
 use crate::config::{Config, Paths};
+use crate::split::{self, Split};
 use crate::store::Store;
 use crate::webview::{self, Popup, View};
 use serde::{Deserialize, Serialize};
@@ -187,6 +188,7 @@ pub struct Snapshot {
     tabs: Vec<TabInfo>,
     order: HashMap<String, Vec<u64>>,
     active: HashMap<String, Option<u64>>,
+    splits: HashMap<String, Split>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -198,6 +200,8 @@ struct Session {
     order: HashMap<String, Vec<u64>>,
     active: HashMap<String, Option<u64>>,
     next_id: u64,
+    #[serde(default)]
+    splits: HashMap<String, Split>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -249,6 +253,12 @@ pub struct Browser {
     fp_seeds: HashMap<String, u32>,
     last_blocked_emit: HashMap<u64, Instant>,
     cdp_subs: HashMap<u64, CdpSub>,
+    /// Eklentileri profiline kurulmuş çalışma alanları (bu oturumda).
+    ext_synced: std::collections::HashSet<String>,
+    /// Alan başına bölünmüş görünüm.
+    splits: HashMap<String, Split>,
+    /// Tam ekran öğesi olan bölme (varsa yalnızca o görünür).
+    fullscreen_tab: Option<u64>,
 }
 
 impl Browser {
@@ -276,6 +286,9 @@ impl Browser {
             fp_seeds: HashMap::new(),
             last_blocked_emit: HashMap::new(),
             cdp_subs: HashMap::new(),
+            ext_synced: std::collections::HashSet::new(),
+            splits: HashMap::new(),
+            fullscreen_tab: None,
         };
         b.restore();
         b
@@ -314,7 +327,7 @@ impl Browser {
         if t.view.is_none() && !t.creating {
             return if is_internal(&t.info.url) { "internal" } else { "discarded" };
         }
-        if self.visible_target() == Some(t.info.id) {
+        if self.pane_rects().iter().any(|(id, _)| *id == t.info.id) {
             "active"
         } else if t.suspended {
             "suspended"
@@ -336,6 +349,7 @@ impl Browser {
             tabs: self.tabs.values().map(|t| self.info(t)).collect(),
             order: self.order.clone(),
             active: self.active.clone(),
+            splits: self.splits.clone(),
         }
     }
 
@@ -414,32 +428,52 @@ impl Browser {
     fn apply_host_layout(&self) {
         let radius = if self.fullscreen { 0 } else { self.content_radius_px() };
         webview::place_host(self.host, self.host_rect(), radius);
-        let vr = self.view_rect();
-        if let Some(t) = self.visible_target().and_then(|id| self.tabs.get(&id)) {
-            if let Some(v) = &t.view {
-                v.set_bounds(vr);
+        for (id, r) in self.pane_rects() {
+            if let Some(v) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
+                v.set_bounds(r);
             }
         }
     }
 
+    /// Görünür bölmeler ve konumları: tek sekme, bölünmüş görünüm ya da tam ekran öğesi.
+    fn pane_rects(&self) -> Vec<(u64, RECT)> {
+        let vr = self.view_rect();
+        let Some(target) = self.visible_target() else { return vec![] };
+        if let Some(fs) = self.fullscreen_tab {
+            return vec![(fs, vr)];
+        }
+        match self.splits.get(&self.active_ws).filter(|s| s.tabs.len() > 1 && s.tabs.contains(&target)) {
+            Some(s) => {
+                let gap = (6.0 * self.scale()).round() as i32;
+                split::rects(&s.tabs, s.layout, vr, gap)
+            }
+            None => vec![(target, vr)],
+        }
+    }
+
+    fn scale(&self) -> f64 {
+        self.app.get_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0)
+    }
+
     fn content_radius_px(&self) -> i32 {
-        let scale = self.app.get_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
-        (self.config.appearance.content_radius * scale).round() as i32
+        (self.config.appearance.content_radius * self.scale()).round() as i32
     }
 
     /// Hangi webview'in görünür olacağını yeniden hesaplar; gerekirse oluşturur.
     fn refresh_visibility(&mut self) {
-        let target = self.visible_target();
-        let vr = self.view_rect();
+        let panes: HashMap<u64, RECT> = self.pane_rects().into_iter().collect();
         let low_mem = self.config.performance.low_memory_background;
         let mut changed = vec![];
 
         for t in self.tabs.values_mut() {
             let Some(v) = &mut t.view else { continue };
-            let want = Some(t.info.id) == target && !self.minimized;
+            let rect = panes.get(&t.info.id).copied();
+            let want = rect.is_some() && !self.minimized;
+            if let (true, Some(r)) = (want, rect) {
+                v.set_bounds(r); // bölme düzeni değişmiş olabilir
+            }
             if v.visible != want {
                 if want {
-                    v.set_bounds(vr);
                     v.set_visible(true);
                     v.set_memory_low(false);
                     t.suspended = false;
@@ -455,10 +489,7 @@ impl Browser {
             }
         }
 
-        let show_host = target
-            .and_then(|id| self.tabs.get(&id))
-            .map(|t| !is_internal(&t.info.url))
-            .unwrap_or(false)
+        let show_host = panes.keys().any(|id| self.tabs.get(id).map(|t| !is_internal(&t.info.url)).unwrap_or(false))
             && !self.frozen;
         if show_host != self.host_visible {
             self.host_visible = show_host;
@@ -582,6 +613,9 @@ impl Browser {
                 tab.view = Some(view);
                 if let Some(sub) = self.cdp_subs.get(&id).cloned() {
                     self.apply_cdp_sub(id, &sub);
+                }
+                if self.ext_synced.insert(ws.clone()) {
+                    self.sync_extensions(id);
                 }
                 self.refresh_visibility();
                 if self.visible_target() == Some(id) {
@@ -717,14 +751,104 @@ impl Browser {
     }
 
     pub fn on_fullscreen(&mut self, id: u64, fs: bool) {
-        if self.visible_target() != Some(id) {
+        if fs && !self.pane_rects().iter().any(|(p, _)| *p == id) {
+            return;
+        }
+        if !fs && self.fullscreen_tab != Some(id) {
             return;
         }
         self.fullscreen = fs;
+        self.fullscreen_tab = fs.then_some(id);
         if let Some(w) = self.app.get_window("main") {
             let _ = w.set_fullscreen(fs);
         }
         self.apply_host_layout();
+        self.refresh_visibility();
+    }
+
+    /// Bölmelerden birine tıklanınca o sekme aktif olur (adres çubuğu onu gösterir).
+    pub fn on_view_focused(&mut self, id: u64) {
+        if self.visible_target() == Some(id) {
+            return;
+        }
+        let in_split = self.splits.get(&self.active_ws).is_some_and(|s| s.tabs.contains(&id));
+        if !in_split || !self.pane_rects().iter().any(|(p, _)| *p == id) {
+            return;
+        }
+        let ws = self.active_ws.clone();
+        self.active.insert(ws.clone(), Some(id));
+        self.emit_active(&ws);
+        self.update_window_title();
+        self.dirty = true;
+    }
+
+    // ───────────── bölünmüş görünüm ─────────────
+
+    fn emit_splits(&self) {
+        let _ = self.app.emit("splits-changed", &self.splits);
+    }
+
+    /// Sekmeyi aktif sekmenin bölünmüş görünümüne ekler (yoksa ikisiyle yeni bir bölme kurar).
+    pub fn split_add(&mut self, tab: u64) {
+        let Some(active) = self.visible_target() else { return };
+        let ws = self.active_ws.clone();
+        if tab == active || self.tabs.get(&tab).map(|t| t.info.workspace != ws || is_internal(&t.info.url)).unwrap_or(true) {
+            return;
+        }
+        if self.tabs.get(&active).map(|t| is_internal(&t.info.url)).unwrap_or(true) {
+            return;
+        }
+        let s = self.splits.entry(ws.clone()).or_default();
+        if !s.tabs.contains(&active) {
+            s.tabs = vec![active];
+        }
+        if s.tabs.contains(&tab) || s.tabs.len() >= split::MAX_PANES {
+            return;
+        }
+        s.tabs.push(tab);
+        if s.tabs.len() == 3 && s.layout == split::Layout::Columns {
+            s.layout = split::Layout::Grid;
+        }
+        let members = s.tabs.clone();
+        for id in members {
+            self.ensure_view(id);
+        }
+        self.after_split_change();
+    }
+
+    pub fn split_remove(&mut self, tab: u64) {
+        let ws = self.tabs.get(&tab).map(|t| t.info.workspace.clone()).unwrap_or_else(|| self.active_ws.clone());
+        if let Some(s) = self.splits.get_mut(&ws) {
+            s.tabs.retain(|t| *t != tab);
+            if s.tabs.len() < 2 {
+                self.splits.remove(&ws);
+            }
+        }
+        self.after_split_change();
+    }
+
+    pub fn split_clear(&mut self) {
+        let ws = self.active_ws.clone();
+        self.splits.remove(&ws);
+        self.after_split_change();
+    }
+
+    pub fn split_layout(&mut self, layout: &str) {
+        if let Some(s) = self.splits.get_mut(&self.active_ws) {
+            s.layout = split::Layout::parse(layout);
+        }
+        self.after_split_change();
+    }
+
+    fn after_split_change(&mut self) {
+        self.dirty = true;
+        self.refresh_visibility();
+        self.apply_host_layout();
+        self.emit_splits();
+        let ids: Vec<u64> = self.tabs.keys().copied().collect();
+        for id in ids {
+            self.emit_tab(id);
+        }
     }
 
     pub fn on_suspended(&mut self, id: u64, ok: bool) {
@@ -846,6 +970,12 @@ impl Browser {
         self.active_ws = ws.clone();
         self.active.insert(ws.clone(), Some(id));
         self.ensure_view(id);
+        // Bölünmüş görünümün üyesiyse diğer bölmeler de yüklensin.
+        if let Some(members) = self.splits.get(&ws).filter(|s| s.tabs.contains(&id)).map(|s| s.tabs.clone()) {
+            for m in members {
+                self.ensure_view(m);
+            }
+        }
         self.refresh_visibility();
 
         if let Some(v) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
@@ -867,6 +997,16 @@ impl Browser {
     pub fn close_tab(&mut self, id: u64) {
         let Some(tab) = self.tabs.remove(&id) else { return };
         self.cdp_subs.remove(&id);
+        let ws_of = tab.info.workspace.clone();
+        if let Some(s) = self.splits.get_mut(&ws_of) {
+            if s.tabs.contains(&id) {
+                s.tabs.retain(|t| *t != id);
+                if s.tabs.len() < 2 {
+                    self.splits.remove(&ws_of);
+                }
+                self.emit_splits();
+            }
+        }
         let ws = tab.info.workspace.clone();
         let order = self.order.entry(ws.clone()).or_default();
         let pos = order.iter().position(|x| *x == id).unwrap_or(0);
@@ -919,6 +1059,9 @@ impl Browser {
     pub fn navigate(&mut self, id: u64, url: String) {
         let Some(tab) = self.tabs.get_mut(&id) else { return };
         if is_internal(&url) {
+            if let Some(s) = self.splits.get_mut(&tab.info.workspace) {
+                s.tabs.retain(|t| *t != id);
+            }
             tab.info.url = url;
             tab.info.title.clear();
             tab.info.favicon = None;
@@ -1017,10 +1160,36 @@ impl Browser {
     // ───────────── anlık görüntü / dondurma ─────────────
 
     /// Aktif sayfanın JPEG anlık görüntüsünü alır (kabuk açılır öğe çizerken arkada göstermek için).
-    pub fn capture_active(&mut self, done: Box<dyn FnOnce(Option<String>) + Send>) {
-        match self.visible_target().and_then(|id| self.tabs.get(&id)).and_then(|t| t.view.as_ref()) {
-            Some(v) if self.host_visible => v.capture(done),
-            _ => done(None),
+    /// Görünür bölmelerin JPEG anlık görüntüleri ve konumları (içerik kutusuna göre fiziksel piksel).
+    pub fn capture_panes(&mut self, done: Box<dyn FnOnce(Vec<serde_json::Value>) + Send>) {
+        let panes: Vec<(RECT, &View)> = if self.host_visible {
+            self.pane_rects()
+                .into_iter()
+                .filter_map(|(id, r)| self.tabs.get(&id).and_then(|t| t.view.as_ref()).map(|v| (r, v)))
+                .collect()
+        } else {
+            vec![]
+        };
+        if panes.is_empty() {
+            return done(vec![]);
+        }
+        let total = panes.len();
+        let acc = std::sync::Arc::new(std::sync::Mutex::new((Vec::new(), Some(done))));
+        for (r, v) in panes {
+            let acc = acc.clone();
+            v.capture(Box::new(move |data| {
+                let mut g = acc.lock().unwrap();
+                g.0.push(serde_json::json!({
+                    "data": data, "left": r.left, "top": r.top, "right": r.right, "bottom": r.bottom
+                }));
+                if g.0.len() == total {
+                    if let Some(cb) = g.1.take() {
+                        let shots = std::mem::take(&mut g.0);
+                        drop(g);
+                        cb(shots);
+                    }
+                }
+            }));
         }
     }
 
@@ -1121,6 +1290,64 @@ impl Browser {
         let _ = self.app.emit("workspaces-changed", &self.workspaces);
     }
 
+    // ───────────── eklentiler ─────────────
+
+    /// Alanın canlı bir sekme görünümü (eklenti işlemleri profil düzeyindedir; herhangi biri yeter).
+    pub fn any_view_in(&self, ws: &str) -> Option<&View> {
+        self.tabs.values().filter(|t| t.info.workspace == ws).find_map(|t| t.view.as_ref())
+    }
+
+    /// Profili config'teki eklenti listesiyle eşitler: eksikleri kurar, listeden çıkanları kaldırır.
+    fn sync_extensions(&self, tab: u64) {
+        let Some(v) = self.tabs.get(&tab).and_then(|t| t.view.as_ref()) else { return };
+        let paths = self.config.extensions.paths.clone();
+        v.ext_list(Box::new(move |res| {
+            let Ok(installed) = res else { return };
+            post(move |b| {
+                let Some(v) = b.tabs.get(&tab).and_then(|t| t.view.as_ref()) else { return };
+                let wanted: Vec<Option<String>> = paths.iter().map(|p| crate::ext::id_of(p)).collect();
+                for (path, id) in paths.iter().zip(&wanted) {
+                    let present = id.as_ref().is_some_and(|id| installed.iter().any(|(i, _, _)| i == id));
+                    if !present {
+                        let path2 = path.clone();
+                        v.ext_add(path, Box::new(move |r| match r {
+                            Ok((id, _)) => crate::ext::remember(&path2, &id),
+                            Err(e) => eprintln!("[kuzgun] eklenti kurulamadı ({path2}): {e}"),
+                        }));
+                    }
+                }
+                for (id, _, _) in &installed {
+                    if !wanted.iter().flatten().any(|w| w == id) {
+                        v.ext_update(id.clone(), None, Box::new(|_| {}));
+                    }
+                }
+            });
+        }));
+    }
+
+    /// Yeni eklenti klasörü: tüm canlı alan profillerine kur.
+    pub fn install_extension_everywhere(&self, path: &str) {
+        let workspaces: Vec<String> = self.workspaces.iter().map(|w| w.id.clone()).collect();
+        for ws in workspaces {
+            if let Some(v) = self.any_view_in(&ws) {
+                let p = path.to_string();
+                v.ext_add(path, Box::new(move |r| {
+                    if let Ok((id, _)) = r {
+                        crate::ext::remember(&p, &id);
+                    }
+                }));
+            }
+        }
+    }
+
+    pub fn remove_extension_everywhere(&self, id: &str) {
+        for w in &self.workspaces {
+            if let Some(v) = self.any_view_in(&w.id) {
+                v.ext_update(id.to_string(), None, Box::new(|_| {}));
+            }
+        }
+    }
+
     // ───────────── araç paneli (CDP) ─────────────
 
     fn apply_cdp_sub(&self, id: u64, sub: &CdpSub) {
@@ -1152,6 +1379,17 @@ impl Browser {
             Some(v) => v.cdp_call(method, params, done),
             None => done(Err("sekme yüklü değil".into())),
         }
+    }
+
+    /// Betik dosyaları değişince tüm sekmelere yeni betikleri ver.
+    pub fn refresh_userscripts(&self) {
+        let scripts = crate::userscripts::build_scripts();
+        for t in self.tabs.values() {
+            if let Some(v) = &t.view {
+                v.apply_userscripts(&scripts);
+            }
+        }
+        let _ = self.app.emit("scripts-changed", crate::userscripts::list());
     }
 
     /// Başlık kuralları değişince istek yakalama filtrelerini güncelle.
@@ -1355,6 +1593,15 @@ impl Browser {
             self.active.insert(ws.id.clone(), active.or_else(|| order.first().copied()));
             self.order.insert(ws.id.clone(), order);
         }
+        self.splits = session
+            .splits
+            .into_iter()
+            .map(|(ws, mut s)| {
+                s.tabs.retain(|id| self.tabs.contains_key(id));
+                (ws, s)
+            })
+            .filter(|(_, s)| s.tabs.len() > 1)
+            .collect();
         self.active_ws = if self.workspaces.iter().any(|w| w.id == session.active_workspace) {
             session.active_workspace
         } else {
@@ -1393,6 +1640,7 @@ impl Browser {
             order: self.order.clone(),
             active: self.active.clone(),
             next_id: self.next_id,
+            splits: self.splits.clone(),
         };
         let _ = std::fs::create_dir_all(&self.paths.data_dir);
         if let Ok(json) = serde_json::to_vec(&s) {

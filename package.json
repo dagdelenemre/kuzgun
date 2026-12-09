@@ -8,7 +8,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
-    "test": "node src/lib/codec.test.ts"
+    "test": "node src/lib/codec.test.ts && node src/lib/match.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.5"

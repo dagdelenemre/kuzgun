@@ -17,6 +17,8 @@ pub struct Config {
     pub newtab: NewTab,
     pub network: Network,
     pub privacy: Privacy,
+    pub extensions: Extensions,
+    pub plugins: Plugins,
     pub keybindings: BTreeMap<String, String>,
 }
 
@@ -28,6 +30,18 @@ pub struct Network {
     pub antidpi_method: String,
     pub upstream_proxy: String,
     pub wireguard_config: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Plugins {
+    /// Yüklenecek modüllerin adları (<config>/plugins/<ad>/plugin.js). Tam yetkiyle çalışırlar.
+    pub enabled: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Extensions {
+    /// Paketlenmemiş Chrome eklentisi klasörleri (manifest.json içeren).
+    pub paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +170,12 @@ impl Paths {
     pub fn themes_dir(&self) -> PathBuf {
         self.config_dir.join("themes")
     }
+    pub fn scripts_dir(&self) -> PathBuf {
+        self.config_dir.join("scripts")
+    }
+    pub fn plugins_dir(&self) -> PathBuf {
+        self.config_dir.join("plugins")
+    }
     pub fn session_file(&self) -> PathBuf {
         self.data_dir.join("session.json")
     }
@@ -225,11 +245,37 @@ pub fn set_value(file: &Path, path: &str, value: &serde_json::Value) -> Result<(
         serde_json::Value::Number(n) if n.is_i64() => n.as_i64().unwrap().into(),
         serde_json::Value::Number(n) => n.as_f64().unwrap_or(0.0).into(),
         serde_json::Value::String(s) => s.as_str().into(),
+        serde_json::Value::Array(items) => {
+            let mut arr = toml_edit::Array::new();
+            for it in items {
+                match it {
+                    serde_json::Value::String(s) => arr.push(s.as_str()),
+                    other => return Err(format!("dizide yalnızca metin olabilir: {other}")),
+                }
+            }
+            toml_edit::Value::Array(arr)
+        }
         other => return Err(format!("desteklenmeyen değer: {other}")),
     };
     item[*last] = toml_edit::value(v);
 
     // Geçersiz bir şey yazmayalım.
+    parse(&doc.to_string())?;
+    std::fs::write(file, doc.to_string()).map_err(|e| e.to_string())
+}
+
+/// Kısayol atar: `combo` → `action`. `old` verilirse o kısayol kaldırılır ("" yazılır, varsayılanı da ezer).
+pub fn set_keybinding(file: &Path, combo: &str, action: &str, old: Option<&str>) -> Result<(), String> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
+    if doc.get("keybindings").is_none() {
+        doc["keybindings"] = toml_edit::table();
+    }
+    let tbl = doc["keybindings"].as_table_mut().ok_or("keybindings tablo değil")?;
+    if let Some(o) = old.filter(|o| !o.is_empty() && *o != combo) {
+        tbl[o] = toml_edit::value("");
+    }
+    tbl[combo] = toml_edit::value(action);
     parse(&doc.to_string())?;
     std::fs::write(file, doc.to_string()).map_err(|e| e.to_string())
 }
@@ -303,6 +349,19 @@ mod tests {
         assert_eq!(c.privacy.adblock_allowlist, vec!["example.com"]);
         assert!(!toggle_list_value(&f, "privacy.adblock_allowlist", "example.com").unwrap());
         assert!(std::fs::read_to_string(&f).unwrap().contains("# yorum"));
+        let _ = std::fs::remove_file(&f);
+    }
+
+    #[test]
+    fn sets_arrays_and_keybindings() {
+        let f = std::env::temp_dir().join(format!("kuzgun-cfg2-{}.toml", std::process::id()));
+        std::fs::write(&f, "").unwrap();
+        set_value(&f, "network.doh_servers", &serde_json::json!(["https://a/dns-query"])).unwrap();
+        set_keybinding(&f, "ctrl+.", "palette.open", Some("ctrl+k")).unwrap();
+        let c = parse(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(c.network.doh_servers, vec!["https://a/dns-query"]);
+        assert_eq!(c.keybindings.get("ctrl+.").map(String::as_str), Some("palette.open"));
+        assert!(!c.keybindings.contains_key("ctrl+k"), "eski kısayol kaldırılmalı");
         let _ = std::fs::remove_file(&f);
     }
 

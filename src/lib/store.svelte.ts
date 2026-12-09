@@ -3,7 +3,7 @@ import { ipc, events } from "./ipc";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { setLanguage } from "./i18n.svelte";
 import { applyAppearance } from "./theme";
-import type { Config, NetMode, PaletteItem, Snapshot, Tab, TorStatus, WgStatus, Workspace } from "./types";
+import type { Config, NetMode, PaletteItem, Snapshot, Split, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
 class AppStore {
   config = $state<Config | null>(null);
@@ -20,6 +20,12 @@ class AppStore {
   palette = $state<{ items: PaletteItem[]; query: string } | null>(null);
   /** Yer imi değişince artar; yıldız düğmesi ve kütüphane sayfası yeniden sorgular. */
   bookmarksVersion = $state(0);
+  splits = $state<Record<string, Split>>({});
+
+  /** Aktif alanın bölünmüş görünümü (yoksa null). */
+  get split(): Split | null {
+    return this.splits[this.activeWorkspace] ?? null;
+  }
   tor = $state<TorStatus>({ state: "off", progress: 0, message: "" });
   wg = $state<WgStatus>({ state: "off", message: "" });
 
@@ -51,6 +57,7 @@ class AppStore {
     this.tabs = Object.fromEntries(s.tabs.map((t) => [t.id, t]));
     this.order = s.order;
     this.active = s.active;
+    this.splits = s.splits ?? {};
   }
 
   /** Durumu yükler ve Rust olaylarına abone olur; aboneliği bitiren fonksiyonları döndürür. */
@@ -79,6 +86,9 @@ class AppStore {
       }),
       events.on<Workspace[]>("workspaces-changed", (w) => {
         this.workspaces = w;
+      }),
+      events.on<Record<string, Split>>("splits-changed", (s) => {
+        this.splits = s;
       }),
       events.on<TorStatus>("tor-status", (s) => {
         this.tor = s;

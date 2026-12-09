@@ -2,10 +2,11 @@
   import { onMount } from "svelte";
   import NewTab from "./NewTab.svelte";
   import Library from "./Library.svelte";
+  import Settings from "./Settings.svelte";
   import { app } from "../lib/store.svelte";
   import { ipc } from "../lib/ipc";
   import { freeze } from "../lib/freeze.svelte";
-  import { BOOKMARKS_URL, HISTORY_URL, isInternal } from "../lib/url";
+  import { BOOKMARKS_URL, HISTORY_URL, SETTINGS_URL, isInternal } from "../lib/url";
 
   let el: HTMLDivElement;
   let last = "";
@@ -51,12 +52,21 @@
       <Library mode="history" />
     {:else if url === BOOKMARKS_URL}
       <Library mode="bookmarks" />
+    {:else if url === SETTINGS_URL}
+      <Settings />
     {:else}
       <NewTab />
     {/if}
-  {:else if freeze.snapshot}
-    <!-- Palet/öneriler açıkken sayfanın donmuş görüntüsü -->
-    <img class="k-snapshot" src={freeze.snapshot} alt="" />
+  {:else}
+    <!-- Palet/öneriler açıkken sayfaların donmuş görüntüsü (bölünmüş görünümde her bölme ayrı) -->
+    {#each freeze.shots as s, i (i)}
+      {#if s.data}
+        {@const d = window.devicePixelRatio || 1}
+        <img class="k-snapshot" src={s.data} alt=""
+          style:left="{s.left / d}px" style:top="{s.top / d}px"
+          style:width="{(s.right - s.left) / d}px" style:height="{(s.bottom - s.top) / d}px" />
+      {/if}
+    {/each}
   {/if}
 </div>
 
@@ -73,9 +83,6 @@
   }
   .k-snapshot {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     object-fit: fill;
     user-select: none;
     pointer-events: none;

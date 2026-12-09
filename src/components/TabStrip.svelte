@@ -17,13 +17,14 @@
   <div class="tabs" role="tablist" data-tauri-drag-region>
     {#each app.pinned as tab (tab.id)}
       <div class="pin">
-        <TabItem {tab} active={tab.id === activeId} compact ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
+        <TabItem {tab} active={tab.id === activeId} split={!!app.split?.tabs.includes(tab.id)} compact ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
       </div>
     {/each}
     {#each app.unpinned as tab (tab.id)}
       <TabItem
         {tab}
         active={tab.id === activeId}
+        split={!!app.split?.tabs.includes(tab.id)}
         orientation="horizontal"
         ondragstart={tabDragStart(tab.id)}
         ondrop={tabDrop(tab.id)}

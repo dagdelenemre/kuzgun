@@ -85,6 +85,16 @@ block_webrtc_leak = true       # WebRTC'nin proxy dışından UDP ile gerçek IP
 encrypt_data = true            # geçmiş, yer imleri ve oturumu diskte DPAPI ile şifrele
 history_days = 0               # bu günden eski geçmişi sil (0 = süresiz)
 
+# Paketlenmemiş Chrome eklentileri: manifest.json içeren klasörlerin tam yolu.
+# Ayarlar → Eklentiler'den de eklenebilir. Not: WebView2 eklenti araç çubuğu göstermez.
+[extensions]
+paths = []
+
+# Kuzgun modülleri (JS eklenti API'si): <config>/plugins/<ad>/plugin.js
+# Modüller tarayıcının TÜM yetkileriyle çalışır; yalnızca güvendiğin modülün adını buraya yaz.
+[plugins]
+enabled = []
+
 [newtab]
 show_clock = true
 shortcuts = [
@@ -143,5 +153,7 @@ shortcuts = [
 "ctrl+shift+u" = "net.tor_identity"
 "ctrl+shift+e" = "tools.toggle"
 "ctrl+shift+y" = "tools.decoder"
+"ctrl+alt+s" = "split.add_next"
+"ctrl+alt+w" = "split.close"
 "ctrl+shift+i" = "devtools.open"
 "f12" = "devtools.open"

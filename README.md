@@ -65,6 +65,18 @@ Yerel SOCKS portları yalnızca 127.0.0.1'e açıktır, ama aynı bilgisayardaki
 **Burp ile kullanım:** Kurallar → alan proxy'si `http://127.0.0.1:8080`, "sertifikasını kabul et"i işaretle, "Bu alanı Proxy moduna al".
 Sertifika hataları yalnızca o alan Proxy modundayken ve bu izin açıkken kabul edilir; diğer alanlarda Chromium'un uyarısı aynen kalır.
 
+## Güç özellikleri (4. aşama)
+- **Ayarlar sayfası** (`Ctrl+,`): tema, renk, köşeler, yazı tipi, yerleşim, performans, ağ, gizlilik, Chrome eklentileri,
+  modüller ve kısayollar; her değişiklik anında uygulanır ve `config.toml`'a yazılır (yorumlar korunur).
+- **Bölünmüş görünüm:** `Ctrl+Alt+S` sonraki sekmeyi yanına ekler (en fazla 4), `Ctrl+K` → "Yanına böl: …" istediğin sekmeyi.
+  Düzen: yan yana / üst üste / ızgara. Tıkladığın bölme aktif sekme olur. `Ctrl+Alt+W` kapatır.
+- **Kullanıcı betikleri ve stilleri:** `%APPDATA%\dev.kuzgun.browser\scripts\*.user.js` / `*.user.css`, Tampermonkey başlıkları
+  (`@match`, `@exclude`, `@run-at`, `@noframes`). Araç paneli → Betikler: "bu siteye betik/stil" şablonu açar; kaydedince geçerli olur.
+- **Chrome eklentileri (paketlenmemiş):** Ayarlar → Chrome eklentileri → klasör yolu. Her çalışma alanının profiline kurulur.
+  WebView2 eklenti araç çubuğu göstermez; açılır pencere / seçenekler sayfası "Aç" ile sekmede açılır.
+- **Modüller (JS API):** kabuğa komut ve panel ekleyen ES modülleri. Tüm yetkiyle çalışır, yalnızca adıyla etkinleştirilenler yüklenir.
+  Belge: [docs/MODULLER.md](docs/MODULLER.md).
+
 ## Güvenlik notları
 - Sekmeler Tauri webview'i değil, ham WebView2 kontrolcüleri. Web sayfalarına hiçbir Tauri betiği enjekte edilmez ve sayfalar Rust komutlarını çağıramaz.
 - Kabuk webview'i yalnızca uygulamanın kendi sayfalarında kalabilir (dışarıya gezinme engellenir) ve sıkı bir CSP ile çalışır.

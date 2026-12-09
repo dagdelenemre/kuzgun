@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ipc } from "./ipc";
 import { app } from "./store.svelte";
 import { t } from "./i18n.svelte";
-import { BOOKMARKS_URL, HISTORY_URL, isInternal, NEWTAB_URL, resolveInput } from "./url";
+import { BOOKMARKS_URL, HISTORY_URL, SETTINGS_URL, isInternal, NEWTAB_URL, resolveInput } from "./url";
 import { BUILTIN_THEMES } from "./theme";
 import { tools, type Panel } from "./tools.svelte";
 
@@ -135,7 +135,8 @@ export function registerBuiltins() {
   A("workspace.delete", "trash", () => {
     if (app.workspaces.length > 1) return ipc.workspaceDelete(app.activeWorkspace);
   });
-  A("settings.open", "settings", () => ipc.openConfigFile());
+  A("settings.open", "settings", () => openInternal(SETTINGS_URL));
+  A("settings.file", "code", () => ipc.openConfigFile());
   A("bookmark.toggle", "star", () => toggleBookmark());
 
   // Ağ modu (aktif çalışma alanı için)
@@ -168,9 +169,24 @@ export function registerBuiltins() {
   });
   A("adblock.update", "download", () => ipc.adblockUpdate());
 
+  // Bölünmüş görünüm
+  A("split.add_next", "columns", () => {
+    const list = app.tabList.filter((x) => !isInternal(x.url));
+    const inSplit = new Set(app.split?.tabs ?? []);
+    const i = list.findIndex((x) => x.id === cur()?.id);
+    const next = [...list.slice(i + 1), ...list.slice(0, Math.max(i, 0))].find((x) => !inSplit.has(x.id) && x.id !== cur()?.id);
+    if (next) return ipc.splitAdd(next.id);
+  });
+  A("split.remove_current", "x", withTab((id) => ipc.splitRemove(id)));
+  A("split.close", "x", () => ipc.splitClear());
+  for (const l of ["columns", "rows", "grid"] as const) {
+    register({ id: `split.layout.${l}`, icon: "columns", label: () => t("split.layout", { name: t(`split.${l}`) }), run: () => ipc.splitLayout(l) });
+  }
+  register({ id: "split.add", hidden: true, label: () => "", run: (id) => ipc.splitAdd(Number(id)) });
+
   // Siber araçlar paneli
   A("tools.toggle", "sliders", () => tools.toggle());
-  for (const [p, icon] of [["network", "activity"], ["repeater", "repeat"], ["storage", "database"], ["cert", "lock"], ["decoder", "code"], ["rules", "sliders"]] as const) {
+  for (const [p, icon] of [["network", "activity"], ["repeater", "repeat"], ["storage", "database"], ["cert", "lock"], ["decoder", "code"], ["rules", "sliders"], ["scripts", "script"]] as const) {
     register({ id: `tools.${p}`, icon, label: () => t("tools.open_panel", { name: t(`tools.${p}`) }), run: () => tools.toggle(p as Panel) });
   }
   A("history.open", "clock", () => openInternal(HISTORY_URL));

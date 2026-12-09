@@ -3,10 +3,14 @@ mod browser;
 mod commands;
 mod config;
 mod crypto;
+mod ext;
 mod net;
 mod keys;
+mod split;
+mod plugins;
 mod store;
 mod tools;
+mod userscripts;
 mod webview;
 
 use std::sync::Mutex;
@@ -51,8 +55,16 @@ fn reload_config(app: &tauri::AppHandle) {
 fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
     let handle = app.clone();
+    let scripts_dir = paths.scripts_dir();
+    let scripts_dir2 = scripts_dir.clone();
     let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
+        // Betik klasörü: dosyaları yeniden oku, sekmelere yenilerini ver.
+        if ev.paths.iter().any(|p| p.parent() == Some(scripts_dir2.as_path())) {
+            userscripts::load(&scripts_dir2);
+            browser::dispatch(&handle, |b| b.refresh_userscripts());
+            return;
+        }
         let relevant = ev.paths.iter().any(|p| {
             p.file_name().is_some_and(|n| n == "config.toml") || p.extension().is_some_and(|e| e == "css")
         });
@@ -63,6 +75,8 @@ fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify
     .ok()?;
     w.watch(&paths.config_dir, RecursiveMode::NonRecursive).ok()?;
     let _ = w.watch(&paths.themes_dir(), RecursiveMode::NonRecursive);
+    let _ = std::fs::create_dir_all(&scripts_dir);
+    let _ = w.watch(&scripts_dir, RecursiveMode::NonRecursive);
     Some(w)
 }
 
@@ -84,6 +98,11 @@ pub fn run() {
 
             net::init(handle.clone(), cfg.net_config(), paths.data_dir.clone());
             tools::load_rules(&paths.data_dir.join("header-rules.json"));
+            ext::load(&paths.data_dir.join("extensions.json"));
+            userscripts::load(&paths.scripts_dir());
+            if !paths.plugins_dir().exists() {
+                let _ = plugins::write_example(&paths.plugins_dir());
+            }
             adblock::set_settings(cfg.privacy.adblock, cfg.privacy.adblock_allowlist.clone());
             if cfg.privacy.adblock {
                 adblock::start(&handle, paths.adblock_dir(), cfg.privacy.adblock_lists.clone());
@@ -146,6 +165,7 @@ pub fn run() {
             commands::get_snapshot,
             commands::get_config,
             commands::config_set,
+            commands::config_set_keybinding,
             commands::config_open_file,
             commands::open_data_dir,
             commands::read_user_theme,
@@ -175,6 +195,18 @@ pub fn run() {
             commands::set_content_bounds,
             commands::focus_content,
             commands::focus_shell,
+            commands::plugins_list,
+            commands::plugin_code,
+            commands::plugin_set_enabled,
+            commands::plugins_open_dir,
+            commands::scripts_list,
+            commands::script_set_enabled,
+            commands::script_create,
+            commands::script_open,
+            commands::extensions_list,
+            commands::extension_add,
+            commands::extension_remove,
+            commands::extension_set_enabled,
             commands::cdp_call,
             commands::cdp_subscribe,
             commands::cdp_unsubscribe,
@@ -189,6 +221,10 @@ pub fn run() {
             commands::adblock_toggle_site,
             commands::adblock_update,
             commands::content_capture,
+            commands::split_add,
+            commands::split_remove,
+            commands::split_clear,
+            commands::split_layout,
             commands::content_set_frozen,
             commands::suggest,
             commands::history_list,

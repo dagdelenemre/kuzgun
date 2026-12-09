@@ -42,6 +42,24 @@ async function buildItems(): Promise<PaletteItem[]> {
     });
   }
 
+  // Aktif sekmenin yanına bölünecek sekmeler.
+  const active = app.activeTab;
+  if (active && !isInternal(active.url)) {
+    const inSplit = new Set(app.split?.tabs ?? []);
+    for (const tab of app.tabList) {
+      if (tab.id === active.id || inSplit.has(tab.id) || isInternal(tab.url)) continue;
+      items.push({
+        id: `split:${tab.id}`,
+        kind: "action",
+        label: t("split.with", { title: tab.title || hostOf(tab.url) }),
+        favicon: tab.favicon,
+        icon: "columns",
+        action: "split.add",
+        arg: tab.id,
+      });
+    }
+  }
+
   for (const ws of app.workspaces) {
     if (ws.id === app.activeWorkspace) continue;
     items.push({

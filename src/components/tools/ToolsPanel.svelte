@@ -6,6 +6,9 @@
   import CertPanel from "./CertPanel.svelte";
   import DecoderPanel from "./DecoderPanel.svelte";
   import RulesPanel from "./RulesPanel.svelte";
+  import ScriptsPanel from "./ScriptsPanel.svelte";
+  import PluginPanelHost from "./PluginPanelHost.svelte";
+  import { plugins } from "../../lib/plugins.svelte";
   import { tools, type Panel } from "../../lib/tools.svelte";
   import { app } from "../../lib/store.svelte";
   import { t } from "../../lib/i18n.svelte";
@@ -17,6 +20,7 @@
     { id: "cert", icon: "lock" },
     { id: "decoder", icon: "code" },
     { id: "rules", icon: "sliders" },
+    { id: "scripts", icon: "script" },
   ];
 
   // Panel açıkken aktif sekmenin DevTools olaylarına abone ol.
@@ -51,6 +55,12 @@
         <span>{t(`tools.${tab.id}`)}</span>
       </button>
     {/each}
+    {#each plugins.panels as p (p.key)}
+      <button class="tab" class:on={tools.panel === `plugin:${p.key}`} title={`${p.title} (${p.plugin})`} onclick={() => (tools.panel = `plugin:${p.key}`)}>
+        <Icon name={p.icon} size={14} />
+        <span>{p.title}</span>
+      </button>
+    {/each}
     <span class="fill"></span>
     <button class="icon-btn mini" title={t("tools.close")} onclick={() => (tools.open = false)}><Icon name="x" size={13} /></button>
   </header>
@@ -60,6 +70,10 @@
     {:else if tools.panel === "storage"}<StoragePanel />
     {:else if tools.panel === "cert"}<CertPanel />
     {:else if tools.panel === "decoder"}<DecoderPanel />
+    {:else if tools.panel === "scripts"}<ScriptsPanel />
+    {:else if tools.panel.startsWith("plugin:")}
+      {@const p = plugins.panels.find((x) => `plugin:${x.key}` === tools.panel)}
+      {#if p}{#key p.key}<PluginPanelHost panel={p} />{/key}{/if}
     {:else}<RulesPanel />{/if}
   </div>
 </aside>

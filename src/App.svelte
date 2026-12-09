@@ -11,6 +11,7 @@
   import NetBadge from "./components/NetBadge.svelte";
   import ToolsPanel from "./components/tools/ToolsPanel.svelte";
   import { tools } from "./lib/tools.svelte";
+  import { plugins, loadPlugins } from "./lib/plugins.svelte";
   import { app } from "./lib/store.svelte";
   import { events, ipc } from "./lib/ipc";
   import { registerBuiltins, runAction } from "./lib/actions";
@@ -36,6 +37,7 @@
       if (destroyed) unlisten.forEach((f) => f());
       else {
         ready = true;
+        loadPlugins();
         // Pencere açılışta odağı kendinde tutar: kısayollar hemen çalışsın diye odağı yerleştir.
         ipc.focusContent();
       }
@@ -113,6 +115,12 @@
         </div>
       </div>
     </div>
+  {/if}
+
+  <!-- Bildirim: içerik alanı yerel bir pencere olduğu için kabuğun üst şeridinde gösterilir. -->
+  {#if plugins.toasts.length}
+    {@const toast = plugins.toasts[plugins.toasts.length - 1]}
+    {#key toast.id}<div class="toast" role="status">{toast.text}</div>{/key}
   {/if}
 
   {#if app.palette}
@@ -193,6 +201,25 @@
     display: flex;
     max-width: 760px;
     margin: 0 auto;
+  }
+  .toast {
+    position: fixed;
+    top: 4px;
+    right: 150px;
+    z-index: 1100;
+    max-width: 50vw;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0 14px;
+    border-radius: var(--k-radius);
+    background: var(--k-popup);
+    border: 1px solid var(--k-border);
+    box-shadow: var(--k-popup-shadow);
+    animation: fade 140ms ease;
   }
   .work {
     flex: 1;

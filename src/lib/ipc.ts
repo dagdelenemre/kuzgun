@@ -1,7 +1,7 @@
 // Rust çekirdeğiyle konuşan tek katman. Komut adları src-tauri/src/commands.rs ile eşleşir.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Bookmark, Config, HeaderRule, HistoryEntry, RepeatRequest, RepeatResponse, ImportResult, NetMode, Snapshot, Suggestion, Tab, TorStatus, WgStatus, Workspace } from "./types";
+import type { Bookmark, Config, ExtInfo, PluginInfo, Shot, UserScript, HeaderRule, HistoryEntry, RepeatRequest, RepeatResponse, ImportResult, NetMode, Snapshot, Suggestion, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
 export const ipc = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
@@ -45,7 +45,11 @@ export const ipc = {
     invoke<void>("set_content_bounds", { x, y, width, height }),
   focusContent: () => invoke<void>("focus_content"),
   focusShell: () => invoke<void>("focus_shell"),
-  contentCapture: () => invoke<string | null>("content_capture"),
+  contentCapture: () => invoke<Shot[]>("content_capture"),
+  splitAdd: (tab: number) => invoke<void>("split_add", { tab }),
+  splitRemove: (tab: number) => invoke<void>("split_remove", { tab }),
+  splitClear: () => invoke<void>("split_clear"),
+  splitLayout: (layout: string) => invoke<void>("split_layout", { layout }),
   setFrozen: (frozen: boolean) => invoke<void>("content_set_frozen", { frozen }),
 
   suggest: (query: string, limit = 8) => invoke<Suggestion[]>("suggest", { query, limit }),
@@ -76,6 +80,20 @@ export const ipc = {
   workspaceSetProxy: (id: string, url: string, trust: boolean) => invoke<void>("workspace_set_proxy", { id, url, trust }),
   repeaterSend: (request: RepeatRequest, workspace?: string) =>
     invoke<RepeatResponse>("repeater_send", { request, workspace: workspace ?? null }),
+  configSetKeybinding: (combo: string, action: string, old?: string) =>
+    invoke<void>("config_set_keybinding", { combo, action, old: old ?? null }),
+  pluginsList: () => invoke<PluginInfo[]>("plugins_list"),
+  pluginCode: (name: string) => invoke<string>("plugin_code", { name }),
+  pluginSetEnabled: (name: string, enabled: boolean) => invoke<void>("plugin_set_enabled", { name, enabled }),
+  pluginsOpenDir: () => invoke<void>("plugins_open_dir"),
+  scriptsList: () => invoke<UserScript[]>("scripts_list"),
+  scriptSetEnabled: (file: string, enabled: boolean) => invoke<void>("script_set_enabled", { file, enabled }),
+  scriptCreate: (url: string, kind: "js" | "css") => invoke<string>("script_create", { url, kind }),
+  scriptOpen: (file?: string) => invoke<void>("script_open", { file: file ?? null }),
+  extensionsList: () => invoke<ExtInfo[]>("extensions_list"),
+  extensionAdd: (path: string) => invoke<string>("extension_add", { path }),
+  extensionRemove: (by: { id?: string; path?: string }) => invoke<void>("extension_remove", { id: by.id ?? null, path: by.path ?? null }),
+  extensionSetEnabled: (id: string, enabled: boolean) => invoke<void>("extension_set_enabled", { id, enabled }),
   applyBackdrop: (kind: string) => invoke<void>("apply_backdrop", { kind }),
   memoryStats: () => invoke<{ live: number; suspended: number; discarded: number }>("memory_stats"),
 };

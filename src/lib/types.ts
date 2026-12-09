@@ -40,6 +40,31 @@ export interface Workspace {
   trustProxyCert: boolean;
 }
 
+export interface PluginInfo {
+  name: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface UserScript {
+  file: string;
+  name: string;
+  kind: "js" | "css";
+  matches: string[];
+  excludes: string[];
+  runAt: string;
+  noframes: boolean;
+  enabled: boolean;
+}
+
+export interface ExtInfo {
+  id: string;
+  name: string;
+  enabled: boolean;
+  path: string | null;
+  page: string | null;
+}
+
 export interface HeaderRule {
   enabled: boolean;
   host: string;
@@ -73,6 +98,20 @@ export interface Snapshot {
   tabs: Tab[];
   order: Record<string, number[]>;
   active: Record<string, number | null>;
+  splits: Record<string, Split>;
+}
+
+export interface Split {
+  tabs: number[];
+  layout: "columns" | "rows" | "grid";
+}
+
+export interface Shot {
+  data: string | null;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 export interface NewTabShortcut {
@@ -86,6 +125,8 @@ export interface Config {
     search_engine: string;
     homepage: string;
     restore_session: boolean;
+    save_passwords: boolean;
+    autofill: boolean;
   };
   search: { shortcuts: Record<string, string> };
   appearance: {
@@ -123,6 +164,8 @@ export interface Config {
     upstream_proxy: string;
     wireguard_config: string;
   };
+  extensions: { paths: string[] };
+  plugins: { enabled: string[] };
   privacy: {
     adblock: boolean;
     adblock_lists: string[];

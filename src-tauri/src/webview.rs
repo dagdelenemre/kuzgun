@@ -374,6 +374,15 @@ pub fn setup(
             )?;
         }
 
+        // Bölünmüş görünümde tıklanan bölme aktif sekme olur.
+        controller.add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                browser::post(move |b| b.on_view_focused(id));
+                Ok(())
+            })),
+            &mut tok,
+        )?;
+
         // Sayfa odaktayken kısayollar: config'teki tabloyla eşleşirse sayfaya iletilmez.
         let app_keys = app.clone();
         controller.add_AcceleratorKeyPressed(
@@ -525,7 +534,9 @@ pub fn setup(
             visible: false,
             filter_on: std::cell::Cell::new(false),
             cdp: std::cell::RefCell::new(vec![]),
+            user_ids: std::rc::Rc::new(std::cell::RefCell::new(vec![])),
         };
+        view.apply_userscripts(&crate::userscripts::build_scripts());
         view.apply_settings(cfg);
         Ok(view)
     }
@@ -566,6 +577,8 @@ pub struct View {
     filter_on: std::cell::Cell<bool>,
     /// Abone olunan DevTools protokolü olayları (araç paneli açıkken).
     cdp: std::cell::RefCell<Vec<(ICoreWebView2DevToolsProtocolEventReceiver, i64)>>,
+    /// Enjekte edilmiş kullanıcı betiklerinin WebView2 kimlikleri (değişince kaldırılıp yeniden eklenir).
+    user_ids: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
 }
 
 impl View {
@@ -790,6 +803,102 @@ impl View {
             unsafe {
                 let _ = recv.remove_DevToolsProtocolEventReceived(tok);
             }
+        }
+    }
+
+    /// Kullanıcı betiklerini yeniler: eskileri kaldırır, yenileri ekler (bir sonraki sayfa yüklemesinde geçerli).
+    pub fn apply_userscripts(&self, scripts: &[String]) {
+        for id in self.user_ids.borrow_mut().drain(..) {
+            unsafe {
+                let _ = self.core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id));
+            }
+        }
+        for code in scripts {
+            let ids = self.user_ids.clone();
+            let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |hr, id| {
+                if hr.is_ok() {
+                    ids.borrow_mut().push(id);
+                }
+                Ok(())
+            }));
+            unsafe {
+                let _ = self.core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(code.as_str()), &handler);
+            }
+        }
+    }
+
+    // ───────────── eklentiler ─────────────
+
+    fn profile7(&self) -> Option<ICoreWebView2Profile7> {
+        unsafe { self.core.cast::<ICoreWebView2_13>().ok()?.Profile().ok()?.cast().ok() }
+    }
+
+    /// Profildeki eklentiler: (kimlik, ad, etkin mi).
+    pub fn ext_list(&self, done: Box<dyn FnOnce(std::result::Result<Vec<(String, String, bool)>, String>) + Send>) {
+        let Some(p7) = self.profile7() else { return done(Err("eklenti API'si yok (WebView2 sürümü eski)".into())) };
+        let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |hr, list| {
+            let res = hr.map_err(|e| e.message().to_string()).and_then(|_| {
+                let list = list.ok_or("liste yok")?;
+                let mut n = 0u32;
+                unsafe { list.Count(&mut n) }.map_err(|e| e.message().to_string())?;
+                let mut out = vec![];
+                for i in 0..n {
+                    let Ok(e) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
+                    let id = take_string(|p| unsafe { e.Id(p) });
+                    let name = take_string(|p| unsafe { e.Name(p) });
+                    let enabled = get_bool(|p| unsafe { e.IsEnabled(p) });
+                    out.push((id, name, enabled));
+                }
+                Ok(out)
+            });
+            done(res);
+            Ok(())
+        }));
+        if let Err(e) = unsafe { p7.GetBrowserExtensions(&handler) } {
+            eprintln!("[kuzgun] eklenti listesi alınamadı: {e}");
+        }
+    }
+
+    /// Paketlenmemiş eklentiyi kurar; (kimlik, ad) döner.
+    pub fn ext_add(&self, path: &str, done: Box<dyn FnOnce(std::result::Result<(String, String), String>) + Send>) {
+        let Some(p7) = self.profile7() else { return done(Err("eklenti API'si yok".into())) };
+        let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |hr, ext| {
+            let res = hr.map_err(|e| e.message().to_string()).and_then(|_| {
+                let e = ext.ok_or("eklenti dönmedi")?;
+                Ok((take_string(|p| unsafe { e.Id(p) }), take_string(|p| unsafe { e.Name(p) })))
+            });
+            done(res);
+            Ok(())
+        }));
+        if let Err(e) = unsafe { p7.AddBrowserExtension(&HSTRING::from(path), &handler) } {
+            eprintln!("[kuzgun] eklenti kurulamadı: {e}");
+        }
+    }
+
+    /// Kimliği verilen eklentiyi kaldırır (`enable` None) ya da etkinleştirir/kapatır.
+    pub fn ext_update(&self, id: String, enable: Option<bool>, done: Box<dyn FnOnce(std::result::Result<(), String>) + Send>) {
+        let Some(p7) = self.profile7() else { return done(Err("eklenti API'si yok".into())) };
+        let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |hr, list| {
+            let found = hr.ok().and(list).and_then(|list| {
+                let mut n = 0u32;
+                unsafe { list.Count(&mut n) }.ok()?;
+                (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).find(|e| take_string(|p| unsafe { e.Id(p) }) == id)
+            });
+            let Some(e) = found else {
+                done(Err("eklenti bulunamadı".into()));
+                return Ok(());
+            };
+            let r = unsafe {
+                match enable {
+                    Some(on) => e.Enable(on, &BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())))),
+                    None => e.Remove(&BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(())))),
+                }
+            };
+            done(r.map_err(|e| e.message().to_string()));
+            Ok(())
+        }));
+        if let Err(e) = unsafe { p7.GetBrowserExtensions(&handler) } {
+            eprintln!("[kuzgun] eklenti güncellenemedi: {e}");
         }
     }
 

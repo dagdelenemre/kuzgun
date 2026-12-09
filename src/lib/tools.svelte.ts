@@ -3,7 +3,7 @@ import { ipc, events } from "./ipc";
 import { app } from "./store.svelte";
 import type { RepeatRequest } from "./types";
 
-export type Panel = "network" | "repeater" | "storage" | "cert" | "decoder" | "rules";
+export type Panel = "network" | "repeater" | "storage" | "cert" | "decoder" | "rules" | "scripts" | `plugin:${string}`;
 
 export interface NetEntry {
   key: string;

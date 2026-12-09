@@ -9,6 +9,7 @@
     tab,
     active,
     compact = false,
+    split = false,
     orientation = "vertical",
     ondragstart,
     ondrop,
@@ -16,6 +17,8 @@
     tab: Tab;
     active: boolean;
     compact?: boolean;
+    /** Bölünmüş görünümün üyesi mi */
+    split?: boolean;
     orientation?: "vertical" | "horizontal";
     ondragstart?: (e: DragEvent) => void;
     ondrop?: (e: DragEvent) => void;
@@ -37,6 +40,7 @@
   class="tab {orientation}"
   class:active
   class:compact
+  class:split
   class:sleeping
   class:loading={tab.loading}
   role="tab"
@@ -113,6 +117,24 @@
     flex: 1 1 200px;
     max-width: 220px;
     min-width: 48px;
+  }
+  .tab.split::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--k-accent);
+  }
+  .tab.horizontal.split::before {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 1px;
+    width: auto;
+    height: 2px;
   }
   .tab.compact {
     justify-content: center;

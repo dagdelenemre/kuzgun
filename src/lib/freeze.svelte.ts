@@ -7,8 +7,11 @@ import { ipc } from "./ipc";
 import { app } from "./store.svelte";
 import { isInternal } from "./url";
 
+import type { Shot } from "./types";
+
 class Freeze {
-  snapshot = $state<string | null>(null);
+  /** Görünür bölmelerin görüntüleri (bölünmüş görünümde birden fazla). */
+  shots = $state<Shot[]>([]);
   private count = 0;
   private frozen = false;
 
@@ -18,16 +21,15 @@ class Freeze {
     const tab = app.activeTab;
     if (!tab || isInternal(tab.url) || tab.state === "discarded") return;
 
-    const data = await ipc.contentCapture().catch(() => null);
+    const shots = await ipc.contentCapture().catch(() => [] as Shot[]);
     if (this.count === 0) return;
-    if (data) {
-      this.snapshot = data;
+    if (shots.some((s) => s.data)) {
+      this.shots = shots;
       await tick();
-      const img = document.querySelector<HTMLImageElement>("img.k-snapshot");
-      await img?.decode().catch(() => {});
+      await Promise.all([...document.querySelectorAll<HTMLImageElement>("img.k-snapshot")].map((i) => i.decode().catch(() => {})));
     }
     if (this.count === 0) {
-      this.snapshot = null;
+      this.shots = [];
       return;
     }
     this.frozen = true;
@@ -42,7 +44,7 @@ class Freeze {
       this.frozen = false;
       await ipc.setFrozen(false);
     }
-    this.snapshot = null;
+    this.shots = [];
   }
 }
 

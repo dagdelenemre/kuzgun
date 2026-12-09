@@ -104,8 +104,8 @@
 - [x] Kodçözücü paneli (zincirlenebilir tarif, otomatik öneri, sağ tık → kodçözücüye gönder)
 
 ### 4. Aşama — Güç özellikleri
-- [ ] Bölünmüş görünüm (2–4 sayfa)
-- [ ] Kullanıcı betikleri (site başına JS/CSS)
-- [ ] JS eklenti API'si (paneller, komutlar, düğmeler)
-- [ ] Görsel ayarlar paneli (canlı önizleme)
-- [ ] Paketlenmemiş Chrome eklentisi yükleme
+- [x] Bölünmüş görünüm (2–4 sayfa; yan yana / üst üste / ızgara; tıklanan bölme aktif olur)
+- [x] Kullanıcı betikleri (site başına JS/CSS, Tampermonkey başlıkları, kaydedince yeniden yükleme)
+- [x] JS modül API'si (komutlar, araç paneli sekmeleri, sekmeler, CDP, depo, bildirim) — docs/MODULLER.md
+- [x] Görsel ayarlar sayfası (kuzgun:settings, canlı önizleme, kısayol düzenleyici)
+- [x] Paketlenmemiş Chrome eklentisi yükleme (alan profillerine otomatik kurulum, açılır sayfayı sekmede açma)

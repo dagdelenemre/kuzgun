@@ -30,7 +30,7 @@
   {#if app.pinned.length}
     <div class="pinned">
       {#each app.pinned as tab (tab.id)}
-        <TabItem {tab} active={tab.id === activeId} compact ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
+        <TabItem {tab} active={tab.id === activeId} split={!!app.split?.tabs.includes(tab.id)} compact ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
       {/each}
     </div>
   {/if}
@@ -44,7 +44,7 @@
       <Icon name="plus" size={14} /> <span>{t("tab.new")}</span>
     </button>
     {#each app.unpinned as tab (tab.id)}
-      <TabItem {tab} active={tab.id === activeId} ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
+      <TabItem {tab} active={tab.id === activeId} split={!!app.split?.tabs.includes(tab.id)} ondragstart={tabDragStart(tab.id)} ondrop={tabDrop(tab.id)} />
     {/each}
   </div>
 

@@ -4,6 +4,7 @@ import { t } from "./i18n.svelte";
 export const NEWTAB_URL = "kuzgun:newtab";
 export const HISTORY_URL = "kuzgun:history";
 export const BOOKMARKS_URL = "kuzgun:bookmarks";
+export const SETTINGS_URL = "kuzgun:settings";
 
 /** "kuzgun:" sayfaları kabukta çizilir, web süreci açmaz. */
 export const isInternal = (url: string) => url.startsWith("kuzgun:");
@@ -11,12 +12,14 @@ export const isInternal = (url: string) => url.startsWith("kuzgun:");
 export function internalTitle(url: string): string {
   if (url === HISTORY_URL) return t("history.open");
   if (url === BOOKMARKS_URL) return t("bookmarks.open");
+  if (url === SETTINGS_URL) return t("settings.title");
   return t("tab.newtab_title");
 }
 
 export function internalIcon(url: string): string {
   if (url === HISTORY_URL) return "clock";
   if (url === BOOKMARKS_URL) return "star";
+  if (url === SETTINGS_URL) return "settings";
   return "plus";
 }
 

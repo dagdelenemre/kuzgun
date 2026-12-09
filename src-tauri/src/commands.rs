@@ -37,6 +37,17 @@ pub fn config_set(app: AppHandle, path: String, value: serde_json::Value) -> R<(
 }
 
 #[tauri::command]
+pub fn config_set_keybinding(app: AppHandle, combo: String, action: String, old: Option<String>) -> R<()> {
+    browser::call(&app, move |b| -> R<()> {
+        let file = b.paths.config_file();
+        config::set_keybinding(&file, &combo, &action, old.as_deref())?;
+        let text = std::fs::read_to_string(&file).map_err(err)?;
+        b.apply_config(config::parse(&text)?);
+        Ok(())
+    })?
+}
+
+#[tauri::command]
 pub fn config_open_file(app: AppHandle) -> R<()> {
     let file = browser::call(&app, |b| b.paths.config_file())?;
     app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(err)
@@ -240,14 +251,34 @@ pub fn focus_shell(app: AppHandle) -> R<()> {
 
 /// Aktif sayfanın anlık görüntüsü (kabuk, açılır öğe gösterirken arkada çizer).
 #[tauri::command]
-pub async fn content_capture(app: AppHandle) -> R<Option<String>> {
+pub async fn content_capture(app: AppHandle) -> R<Vec<serde_json::Value>> {
     let (tx, rx) = std::sync::mpsc::channel();
     browser::call(&app, move |b| {
-        b.capture_active(Box::new(move |data| {
-            let _ = tx.send(data);
+        b.capture_panes(Box::new(move |shots| {
+            let _ = tx.send(shots);
         }))
     })?;
-    Ok(rx.recv_timeout(std::time::Duration::from_millis(1500)).ok().flatten())
+    Ok(rx.recv_timeout(std::time::Duration::from_millis(2000)).unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn split_add(app: AppHandle, tab: u64) -> R<()> {
+    browser::call(&app, move |b| b.split_add(tab))
+}
+
+#[tauri::command]
+pub fn split_remove(app: AppHandle, tab: u64) -> R<()> {
+    browser::call(&app, move |b| b.split_remove(tab))
+}
+
+#[tauri::command]
+pub fn split_clear(app: AppHandle) -> R<()> {
+    browser::call(&app, |b| b.split_clear())
+}
+
+#[tauri::command]
+pub fn split_layout(app: AppHandle, layout: String) -> R<()> {
+    browser::call(&app, move |b| b.split_layout(&layout))
 }
 
 /// true: içerik penceresini gizle (kabuk üstüne çizebilsin). false: geri göster.
@@ -366,6 +397,182 @@ pub async fn repeater_send(
         b.ensure_net(&ws).map_err(|e| e.to_string())
     })??;
     crate::tools::repeat(port, request).await
+}
+
+// ───────────── kullanıcı betikleri ─────────────
+
+#[tauri::command]
+pub fn scripts_list() -> R<Vec<crate::userscripts::UserScript>> {
+    Ok(crate::userscripts::list())
+}
+
+#[tauri::command]
+pub fn script_set_enabled(app: AppHandle, file: String, enabled: bool) -> R<()> {
+    crate::userscripts::set_enabled(&file, enabled)?;
+    browser::call(&app, |b| b.refresh_userscripts())
+}
+
+/// Sayfanın sitesi için şablon betik/stil oluşturur ve varsayılan editörde açar.
+#[tauri::command]
+pub fn script_create(app: AppHandle, url: String, kind: String) -> R<String> {
+    let host = url
+        .split_once("://")
+        .map(|(_, r)| r)
+        .unwrap_or("")
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("www.")
+        .to_string();
+    let path = crate::userscripts::create(&host, &kind)?;
+    browser::call(&app, |b| b.refresh_userscripts())?;
+    let _ = app.opener().open_path(path.to_string_lossy(), None::<&str>);
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn script_open(app: AppHandle, file: Option<String>) -> R<()> {
+    let dir = crate::userscripts::dir().ok_or("betik klasörü yok")?;
+    let target = match file {
+        // Yalnızca betik klasöründeki bir dosya adı (yol geçişi yok).
+        Some(f) if !f.contains(['/', '\\', ':']) && !f.contains("..") => dir.join(f),
+        _ => dir,
+    };
+    app.opener().open_path(target.to_string_lossy(), None::<&str>).map_err(err)
+}
+
+// ───────────── modüller (JS eklenti API'si) ─────────────
+
+#[tauri::command]
+pub fn plugins_list(app: AppHandle) -> R<Vec<crate::plugins::PluginInfo>> {
+    browser::call(&app, |b| crate::plugins::list(&b.paths.plugins_dir(), &b.config.plugins.enabled))
+}
+
+#[tauri::command]
+pub fn plugin_code(app: AppHandle, name: String) -> R<String> {
+    browser::call(&app, move |b| crate::plugins::code(&b.paths.plugins_dir(), &name, &b.config.plugins.enabled))?
+}
+
+#[tauri::command]
+pub fn plugin_set_enabled(app: AppHandle, name: String, enabled: bool) -> R<()> {
+    if !crate::plugins::safe_name(&name) {
+        return Err("geçersiz modül adı".into());
+    }
+    browser::call(&app, move |b| -> R<()> {
+        let is_on = b.config.plugins.enabled.contains(&name);
+        if is_on != enabled {
+            let file = b.paths.config_file();
+            config::toggle_list_value(&file, "plugins.enabled", &name)?;
+            let text = std::fs::read_to_string(&file).map_err(err)?;
+            b.apply_config(config::parse(&text)?);
+        }
+        Ok(())
+    })?
+}
+
+#[tauri::command]
+pub fn plugins_open_dir(app: AppHandle) -> R<()> {
+    let dir = browser::call(&app, |b| b.paths.plugins_dir())?;
+    let _ = crate::plugins::write_example(&dir);
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(err)
+}
+
+// ───────────── Chrome eklentileri ─────────────
+
+fn wait<T>(rx: std::sync::mpsc::Receiver<Result<T, String>>) -> R<T> {
+    rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|_| "zaman aşımı".to_string())?
+}
+
+/// Aktif alanın profilindeki eklentiler + config'te olup henüz kurulmamış klasörler.
+#[tauri::command]
+pub async fn extensions_list(app: AppHandle) -> R<Vec<crate::ext::ExtInfo>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (paths, live) = browser::call(&app, move |b| {
+        let paths = b.config.extensions.paths.clone();
+        let ws = b.active_workspace();
+        let live = match b.any_view_in(&ws) {
+            Some(v) => {
+                v.ext_list(Box::new(move |r| {
+                    let _ = tx.send(r);
+                }));
+                true
+            }
+            None => false,
+        };
+        (paths, live)
+    })?;
+    let installed = if live { wait(rx)? } else { vec![] };
+    let mut out: Vec<crate::ext::ExtInfo> = installed
+        .into_iter()
+        .map(|(id, name, enabled)| {
+            let path = crate::ext::path_of(&id);
+            let page = path.as_deref().and_then(crate::ext::page_of);
+            crate::ext::ExtInfo { id, name, enabled, path, page }
+        })
+        .collect();
+    for p in paths {
+        // Config'te olup bu profile henüz kurulmamış klasörler.
+        if crate::ext::id_of(&p).is_none_or(|id| !out.iter().any(|e| e.id == id)) {
+            let name = crate::ext::validate(&p).unwrap_or_else(|e| e);
+            out.push(crate::ext::ExtInfo { id: String::new(), name, enabled: false, path: Some(p), page: None });
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn extension_add(app: AppHandle, path: String) -> R<String> {
+    let name = crate::ext::validate(&path)?;
+    let path = path.trim().to_string();
+    browser::call(&app, move |b| -> R<()> {
+        let file = b.paths.config_file();
+        if !b.config.extensions.paths.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+            config::toggle_list_value(&file, "extensions.paths", &path)?;
+        }
+        let text = std::fs::read_to_string(&file).map_err(err)?;
+        b.apply_config(config::parse(&text)?);
+        b.install_extension_everywhere(&path);
+        Ok(())
+    })??;
+    Ok(name)
+}
+
+#[tauri::command]
+pub fn extension_remove(app: AppHandle, path: Option<String>, id: Option<String>) -> R<()> {
+    browser::call(&app, move |b| -> R<()> {
+        let path = path.or_else(|| id.as_deref().and_then(crate::ext::path_of));
+        let id = id.filter(|i| !i.is_empty()).or_else(|| path.as_deref().and_then(crate::ext::id_of));
+        if let Some(p) = &path {
+            let file = b.paths.config_file();
+            if let Some(existing) = b.config.extensions.paths.iter().find(|x| x.eq_ignore_ascii_case(p)).cloned() {
+                config::toggle_list_value(&file, "extensions.paths", &existing)?;
+                let text = std::fs::read_to_string(&file).map_err(err)?;
+                b.apply_config(config::parse(&text)?);
+            }
+            crate::ext::forget(p);
+        }
+        if let Some(id) = id {
+            b.remove_extension_everywhere(&id);
+        }
+        Ok(())
+    })?
+}
+
+#[tauri::command]
+pub async fn extension_set_enabled(app: AppHandle, id: String, enabled: bool) -> R<()> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    browser::call(&app, move |b| {
+        let ws = b.active_workspace();
+        match b.any_view_in(&ws) {
+            Some(v) => v.ext_update(id, Some(enabled), Box::new(move |r| {
+                let _ = tx.send(r);
+            })),
+            None => {
+                let _ = tx.send(Err("bu alanda açık sayfa yok".into()));
+            }
+        }
+    })?;
+    wait(rx)
 }
 
 // ───────────── geçmiş / yer imleri ─────────────
