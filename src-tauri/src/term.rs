@@ -61,9 +61,98 @@ fn command_for(kind: &str) -> R<CommandBuilder> {
     Ok(c)
 }
 
+/// Kali oturumunu Kuzgun'un alan ağından geçirmek için gerekenler.
+struct Route {
+    port: u16,
+    mode: String,
+    conf_wsl_path: String,
+}
+
+/// Windows yolunu WSL yoluna çevirir: C:\\Users\\x → /mnt/c/Users/x
+fn to_wsl_path(p: &std::path::Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    match s.split_once(":/") {
+        Some((drive, rest)) if drive.len() == 1 => format!("/mnt/{}/{rest}", drive.to_ascii_lowercase()),
+        _ => s,
+    }
+}
+
+fn proxychains_conf(port: u16) -> String {
+    format!(
+        "# Kuzgun tarafından oluşturuldu: Kali → Kuzgun alan ağı\nstrict_chain\nproxy_dns\nquiet_mode\n\
+         tcp_read_time_out 15000\ntcp_connect_time_out 10000\nlocalnet 127.0.0.0/255.0.0.0\n\n[ProxyList]\nsocks5 127.0.0.1 {port}\n"
+    )
+}
+
+fn route_for(app: &AppHandle, ws: String) -> R<Route> {
+    let (port, mode, data_dir) = crate::browser::call(app, move |b| -> R<_> {
+        let ports = b.ensure_net(&ws).map_err(|e| e.to_string())?;
+        Ok((ports[0], format!("{:?}", b.mode_of(&ws)).to_lowercase(), b.paths.data_dir.clone()))
+    })??;
+    let dir = data_dir.join("kali");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let conf = dir.join(format!("proxychains-{port}.conf"));
+    std::fs::write(&conf, proxychains_conf(port)).map_err(|e| e.to_string())?;
+    Ok(Route { port, mode, conf_wsl_path: to_wsl_path(&conf) })
+}
+
+/// Kuzgun ağından geçen Kali kabuğu: proxy ortam değişkenleri + proxychains ayarı, sonra kullanıcının kendi kabuğu.
+fn routed_kali(root: bool, r: &Route) -> CommandBuilder {
+    let mut c = CommandBuilder::new("wsl.exe");
+    c.args(["-d", KALI_DISTRO]);
+    if root {
+        c.args(["-u", "root"]);
+    }
+    c.args(["--cd", "~", "--exec", "env"]);
+    let http = format!("http://127.0.0.1:{}", r.port);
+    let socks = format!("socks5h://127.0.0.1:{}", r.port);
+    for (k, v) in [
+        ("http_proxy", &http),
+        ("https_proxy", &http),
+        ("HTTP_PROXY", &http),
+        ("HTTPS_PROXY", &http),
+        ("ftp_proxy", &http),
+        ("all_proxy", &socks),
+        ("ALL_PROXY", &socks),
+    ] {
+        c.arg(format!("{k}={v}"));
+    }
+    c.arg("no_proxy=localhost,127.0.0.1,::1");
+    c.arg("NO_PROXY=localhost,127.0.0.1,::1");
+    c.arg(format!("PROXYCHAINS_CONF_FILE={}", r.conf_wsl_path));
+    c.arg(format!("KUZGUN_NET={}", r.mode));
+    c.args([
+        "sh",
+        "-c",
+        "printf '\\033[38;5;141m[kuzgun] Bu terminal Kuzgun ağından çıkıyor (%s). HTTP/HTTPS araçları otomatik; \
+         diğerleri için: proxychains4 <komut>. Ham paketler (nmap -sS, ping, UDP) proxy üzerinden geçemez.\\033[0m\\n' \"$KUZGUN_NET\"; \
+         exec \"$(getent passwd \"$(id -un)\" | cut -d: -f7)\" -l",
+    ]);
+    c
+}
+
+#[derive(Serialize)]
+pub struct Opened {
+    pub id: u32,
+    /// Kuzgun ağından geçiyorsa modun adı (tor, antidpi…).
+    pub net: Option<String>,
+}
+
 #[tauri::command]
-pub fn term_open(app: AppHandle, kind: String, cols: u16, rows: u16) -> R<u32> {
-    let cmd = command_for(&kind)?;
+pub fn term_open(app: AppHandle, kind: String, cols: u16, rows: u16, workspace: Option<String>) -> R<Opened> {
+    let routed = matches!(kind.as_str(), "kali" | "kali-root") && workspace.is_some();
+    let (cmd, net) = if routed {
+        let r = route_for(&app, workspace.unwrap())?;
+        let mut c = routed_kali(kind == "kali-root", &r);
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            c.cwd(home);
+        }
+        c.env("TERM", "xterm-256color");
+        c.env("COLORTERM", "truecolor");
+        (c, Some(r.mode))
+    } else {
+        (command_for(&kind)?, None)
+    };
     let pair = native_pty_system()
         .openpty(PtySize { rows: rows.max(2), cols: cols.max(10), pixel_width: 0, pixel_height: 0 })
         .map_err(|e| e.to_string())?;
@@ -88,7 +177,7 @@ pub fn term_open(app: AppHandle, kind: String, cols: u16, rows: u16) -> R<u32> {
         let code = SESSIONS.lock().unwrap().remove(&id).and_then(|mut s| s.child.wait().ok()).map(|st| st.exit_code());
         let _ = app.emit("term-exit", serde_json::json!({ "id": id, "code": code }));
     });
-    Ok(id)
+    Ok(Opened { id, net })
 }
 
 #[tauri::command]
@@ -164,6 +253,87 @@ pub async fn kali_status() -> R<KaliStatus> {
     .map_err(|e| e.to_string())
 }
 
+fn wslconfig_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join(".wslconfig"))
+}
+
+/// .wslconfig içinde [wsl2] networkingMode=mirrored var mı?
+pub fn is_mirrored(text: &str) -> bool {
+    let mut in_wsl2 = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_wsl2 = line.eq_ignore_ascii_case("[wsl2]");
+        } else if in_wsl2 {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim().eq_ignore_ascii_case("networkingMode") {
+                    return v.trim().trim_matches('"').eq_ignore_ascii_case("mirrored");
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Diğer ayarlara dokunmadan networkingMode=mirrored yapar.
+pub fn with_mirrored(text: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut in_wsl2 = false;
+    let mut has_section = false;
+    let mut done = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            if in_wsl2 && !done {
+                out.push("networkingMode=mirrored".into());
+                done = true;
+            }
+            in_wsl2 = t.eq_ignore_ascii_case("[wsl2]");
+            has_section |= in_wsl2;
+        } else if in_wsl2 && t.split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("networkingMode")) {
+            if !done {
+                out.push("networkingMode=mirrored".into());
+                done = true;
+            }
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    if in_wsl2 && !done {
+        out.push("networkingMode=mirrored".into());
+        done = true;
+    }
+    if !has_section && !done {
+        if out.last().is_some_and(|l| !l.trim().is_empty()) {
+            out.push(String::new());
+        }
+        out.push("[wsl2]".into());
+        out.push("networkingMode=mirrored".into());
+    }
+    out.join("\r\n") + "\r\n"
+}
+
+#[tauri::command]
+pub fn kali_net_status() -> bool {
+    wslconfig_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| is_mirrored(&t))
+}
+
+/// Kullanıcı onayıyla: .wslconfig'i yedekler, mirrored yapar ve WSL'i yeniden başlatır (açık Kali oturumları kapanır).
+#[tauri::command]
+pub async fn kali_enable_mirrored() -> R<()> {
+    tauri::async_runtime::spawn_blocking(|| -> R<()> {
+        let path = wslconfig_path().ok_or("kullanıcı klasörü bulunamadı")?;
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        if !old.is_empty() {
+            std::fs::write(path.with_extension("wslconfig.kuzgun-yedek"), &old).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, with_mirrored(&old)).map_err(|e| e.to_string())?;
+        let _ = std::process::Command::new("wsl.exe").arg("--shutdown").creation_flags(CREATE_NO_WINDOW).status();
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +378,31 @@ mod tests {
         eprintln!("{:?}", String::from_utf8_lossy(&out));
         let _ = child.wait();
         assert!(String::from_utf8_lossy(&out).contains("kuzgun-pty-ok"));
+    }
+
+    #[test]
+    fn wslconfig_mirrored_edit_keeps_other_settings() {
+        assert!(!is_mirrored(""));
+        let a = with_mirrored("");
+        assert!(is_mirrored(&a) && a.contains("[wsl2]"));
+        let b = with_mirrored("[wsl2]\nmemory=8GB\nnetworkingMode=nat\n[experimental]\nsparseVhd=true\n");
+        assert!(is_mirrored(&b));
+        assert!(b.contains("memory=8GB") && b.contains("sparseVhd=true") && !b.contains("=nat"));
+        let c = with_mirrored("[experimental]\nautoMemoryReclaim=gradual\n");
+        assert!(is_mirrored(&c) && c.contains("autoMemoryReclaim=gradual"));
+        let d = with_mirrored("[wsl2]\nswap=0\n");
+        assert!(is_mirrored(&d) && d.contains("swap=0"));
+        assert_eq!(with_mirrored(&d), d, "ikinci kez çalıştırmak değiştirmemeli");
+    }
+
+    #[test]
+    fn wsl_paths_and_proxychains_conf() {
+        assert_eq!(
+            to_wsl_path(std::path::Path::new(r"C:\Users\k\data\kali\p.conf")),
+            "/mnt/c/Users/k/data/kali/p.conf"
+        );
+        let c = proxychains_conf(41234);
+        assert!(c.contains("socks5 127.0.0.1 41234") && c.contains("proxy_dns") && c.contains("strict_chain"));
     }
 
     #[test]

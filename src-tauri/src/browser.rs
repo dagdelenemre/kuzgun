@@ -305,7 +305,7 @@ impl Browser {
         self.workspaces.iter().find(|w| w.id == id)
     }
 
-    fn mode_of(&self, ws: &str) -> crate::net::Mode {
+    pub fn mode_of(&self, ws: &str) -> crate::net::Mode {
         let m = self.workspace(ws).map(|w| w.network.as_str()).unwrap_or("");
         crate::net::Mode::parse(if m.is_empty() { &self.config.network.default_mode } else { m })
     }

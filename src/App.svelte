@@ -10,6 +10,8 @@
   import CommandPalette from "./components/CommandPalette.svelte";
   import NetBadge from "./components/NetBadge.svelte";
   import ToolsPanel from "./components/tools/ToolsPanel.svelte";
+  import TermPanel from "./components/TermPanel.svelte";
+  import { termPanel } from "./lib/term.svelte";
   import { tools } from "./lib/tools.svelte";
   import { loadPlugins } from "./lib/plugins.svelte";
   import { toasts } from "./lib/notify.svelte";
@@ -90,7 +92,10 @@
           <WindowControls />
         </div>
         <div class="work">
-          <ContentArea />
+          <div class="stage" class:bottom={termPanel.dock === "bottom"}>
+            <ContentArea />
+            {#if termPanel.open}<TermPanel />{/if}
+          </div>
           {#if tools.open}<ToolsPanel />{/if}
         </div>
       </main>
@@ -103,6 +108,9 @@
           {#if layout.show_nav_buttons}<NavButtons />{/if}
           {#if layout.show_address_bar}<AddressBar />{/if}
           <NetBadge />
+          <button class="icon-btn" title={`${t("kali.open")} (Ctrl+Shift+K)`} onclick={() => runAction("kali.open")}>
+            <Icon name="terminal" />
+          </button>
           <button class="icon-btn" title={t("palette.open")} onclick={() => runAction("palette.open")}>
             <Icon name="command" />
           </button>
@@ -113,7 +121,10 @@
       {/if}
       <div class="main">
         <div class="work">
-          <ContentArea />
+          <div class="stage" class:bottom={termPanel.dock === "bottom"}>
+            <ContentArea />
+            {#if termPanel.open}<TermPanel />{/if}
+          </div>
           {#if tools.open}<ToolsPanel />{/if}
         </div>
       </div>
@@ -228,6 +239,15 @@
     flex: 1;
     min-height: 0;
     display: flex;
+  }
+  .stage {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+  }
+  .stage.bottom {
+    flex-direction: column;
   }
   .shell.vertical.right .work {
     flex-direction: row-reverse;

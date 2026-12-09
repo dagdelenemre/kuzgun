@@ -52,6 +52,9 @@
     <WorkspaceBar />
     <span class="spacer"></span>
     <NetBadge />
+    <button class="icon-btn" title={`${t("kali.open")} (Ctrl+Shift+K)`} onclick={() => runAction("kali.open")}>
+      <Icon name="terminal" />
+    </button>
     <button class="icon-btn" title={t("settings.open")} onclick={() => runAction("settings.open")}>
       <Icon name="settings" />
     </button>

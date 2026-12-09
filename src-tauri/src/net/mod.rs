@@ -263,7 +263,9 @@ impl Net {
 
     async fn handle(self: Arc<Self>, ws: &str, mut client: TcpStream) -> std::io::Result<()> {
         client.set_nodelay(true)?;
-        let (host, port) = match tokio::time::timeout(Duration::from_secs(10), socks5_handshake(&mut client)).await {
+        // Aynı port hem SOCKS5 (tarayıcı sekmeleri) hem HTTP proxy (Kali'deki araçlar: wget, apt, Python, Go) konuşur.
+        let (host, port, front) = match tokio::time::timeout(Duration::from_secs(10), accept_request(&mut client)).await
+        {
             Ok(Ok(t)) => t,
             _ => return Ok(()),
         };
@@ -285,8 +287,18 @@ impl Net {
             Err(e) => {
                 eprintln!("[kuzgun] {mode:?} bağlantısı başarısız ({host}:{port}): {e}");
                 self.report_error(ws, mode, &e);
-                // 0x04: ana makineye ulaşılamıyor
-                let _ = client.write_all(&[5, 4, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+                let _ = match &front {
+                    // 0x04: ana makineye ulaşılamıyor
+                    Front::Socks => client.write_all(&[5, 4, 0, 1, 0, 0, 0, 0, 0, 0]).await,
+                    _ => {
+                        let body = format!("Kuzgun: {mode:?} yolu basarisiz ({host}:{port}): {e}\n");
+                        let head = format!(
+                            "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        client.write_all([head.as_bytes(), body.as_bytes()].concat().as_slice()).await
+                    }
+                };
                 return Ok(());
             }
         };
@@ -294,7 +306,19 @@ impl Net {
         if *gen_rx.borrow() != start_gen {
             return Ok(());
         }
-        client.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+        match &front {
+            Front::Socks => client.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?,
+            Front::HttpConnect => client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").await?,
+            Front::HttpPlain(head) => {
+                // Düz HTTP isteği: başlık zaten okundu, hedefe biz iletiyoruz (Anti-DPI yalnızca TLS içindir).
+                upstream.write_all(head).await?;
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut client, &mut upstream) => {}
+                    _ = gen_rx.changed() => {}
+                }
+                return Ok(());
+            }
+        }
 
         if mode == Mode::Antidpi {
             let method = self.cfg.read().unwrap().antidpi;
@@ -378,6 +402,105 @@ impl Net {
 
 /// SOCKS5 sunucu el sıkışması. Yalnızca kimlik doğrulamasız CONNECT desteklenir
 /// (UDP ASSOCIATE yok: WebRTC'nin proxy dışı UDP'si böylece tamamen kapanır).
+/// İstemcinin konuştuğu proxy protokolü.
+enum Front {
+    Socks,
+    /// HTTP CONNECT (HTTPS ve diğer TCP tünelleri).
+    HttpConnect,
+    /// Mutlak adresli düz HTTP isteği; hedefe gönderilecek, yeniden yazılmış başlık.
+    HttpPlain(Vec<u8>),
+}
+
+async fn accept_request(s: &mut TcpStream) -> std::io::Result<(String, u16, Front)> {
+    let mut first = [0u8; 1];
+    if s.peek(&mut first).await? == 0 {
+        return Err(std::io::Error::other("bağlantı kapandı"));
+    }
+    if first[0] == 5 {
+        let (h, p) = socks5_handshake(s).await?;
+        return Ok((h, p, Front::Socks));
+    }
+    // HTTP başlığını oku (en fazla 32 KB).
+    let mut buf = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 2048];
+    let end = loop {
+        let n = s.read(&mut chunk).await?;
+        if n == 0 {
+            return Err(std::io::Error::other("başlık tamamlanmadı"));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if buf.len() > 32 * 1024 {
+            return Err(std::io::Error::other("başlık çok uzun"));
+        }
+    };
+    match parse_http_proxy_request(&buf[..end]) {
+        Ok((host, port, None)) => Ok((host, port, Front::HttpConnect)),
+        Ok((host, port, Some(mut head))) => {
+            head.extend_from_slice(&buf[end..]); // başlıkla birlikte gelen gövde baytları
+            Ok((host, port, Front::HttpPlain(head)))
+        }
+        Err(e) => {
+            let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await;
+            Err(std::io::Error::other(e))
+        }
+    }
+}
+
+fn split_host_port(hp: &str, default_port: u16) -> Option<(String, u16)> {
+    if let Some(rest) = hp.strip_prefix('[') {
+        let (h, after) = rest.split_once(']')?;
+        let port = match after.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None if after.is_empty() => default_port,
+            None => return None,
+        };
+        return Some((h.to_string(), port));
+    }
+    match hp.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') => Some((h.to_string(), p.parse().ok()?)),
+        Some(_) => None,
+        None => Some((hp.to_string(), default_port)),
+    }
+}
+
+/// HTTP proxy isteğini çözer. CONNECT için başlık None; düz istek için hedefe gidecek başlık
+/// (istek satırı göreli adrese çevrilir, Proxy-* başlıkları atılır, bağlantı tek istekle sınırlanır).
+fn parse_http_proxy_request(head: &[u8]) -> Result<(String, u16, Option<Vec<u8>>), String> {
+    let text = std::str::from_utf8(head).map_err(|_| "başlık UTF-8 değil")?;
+    let mut lines = text.split("\r\n");
+    let request = lines.next().ok_or("boş istek")?;
+    let mut parts = request.split(' ');
+    let (method, target, version) = match (parts.next(), parts.next(), parts.next()) {
+        (Some(m), Some(t), Some(v)) if v.starts_with("HTTP/") => (m, t, v),
+        _ => return Err("geçersiz istek satırı".into()),
+    };
+    if method.eq_ignore_ascii_case("CONNECT") {
+        let (h, p) = split_host_port(target, 443).ok_or("geçersiz CONNECT hedefi")?;
+        return Ok((h, p, None));
+    }
+    let rest = target.strip_prefix("http://").ok_or("yalnızca http:// mutlak adresler (HTTPS için CONNECT)")?;
+    let (authority, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let authority = authority.rsplit_once('@').map(|(_, a)| a).unwrap_or(authority);
+    let (host, port) = split_host_port(authority, 80).ok_or("geçersiz adres")?;
+    let mut out = format!("{method} {path} {version}\r\n");
+    for line in lines.filter(|l| !l.is_empty()) {
+        let name = line.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
+        if name.starts_with("proxy-") || name == "connection" || name == "keep-alive" {
+            continue;
+        }
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out.push_str("Connection: close\r\n\r\n");
+    Ok((host, port, Some(out.into_bytes())))
+}
+
 async fn socks5_handshake(s: &mut TcpStream) -> std::io::Result<(String, u16)> {
     let mut hdr = [0u8; 2];
     s.read_exact(&mut hdr).await?;
@@ -509,6 +632,26 @@ mod tests {
         let (host, port) = socks5_handshake(&mut s).await.unwrap();
         client.await.unwrap();
         assert_eq!((host.as_str(), port), ("example.com", 443));
+    }
+
+    #[test]
+    fn http_proxy_requests_are_parsed() {
+        let (h, p, head) = parse_http_proxy_request(b"CONNECT example.com:8443 HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        assert_eq!((h.as_str(), p, head.is_none()), ("example.com", 8443, true));
+        let (h, p, _) = parse_http_proxy_request(b"CONNECT [2001:db8::1]:443 HTTP/1.1\r\n\r\n").unwrap();
+        assert_eq!((h.as_str(), p), ("2001:db8::1", 443));
+
+        let req = b"GET http://user@example.org:8080/a?b=1 HTTP/1.1\r\nHost: example.org\r\nProxy-Connection: keep-alive\r\nConnection: keep-alive\r\nAccept: */*\r\n\r\n";
+        let (h, p, head) = parse_http_proxy_request(req).unwrap();
+        let head = String::from_utf8(head.unwrap()).unwrap();
+        assert_eq!((h.as_str(), p), ("example.org", 8080));
+        assert!(head.starts_with("GET /a?b=1 HTTP/1.1\r\n"));
+        assert!(head.contains("Host: example.org\r\n") && head.contains("Accept: */*\r\n"));
+        assert!(!head.to_ascii_lowercase().contains("proxy-connection"));
+        assert!(head.ends_with("Connection: close\r\n\r\n"));
+
+        assert!(parse_http_proxy_request(b"GET https://x/ HTTP/1.1\r\n\r\n").is_err());
+        assert!(parse_http_proxy_request(b"garbage\r\n\r\n").is_err());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-// Gömülü terminaller. xterm örnekleri sayfadan bağımsız yaşar: Kali sayfasından çıkıp dönünce geçmiş kaybolmaz.
+// Gömülü terminaller. xterm örnekleri panelden bağımsız yaşar: panel kapanıp açılınca geçmiş kaybolmaz.
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -12,6 +12,8 @@ export interface TermInfo {
   kind: TermKind;
   title: string;
   exited: boolean;
+  /** Kuzgun ağından geçiyorsa modun adı (tor, antidpi…). */
+  net: string | null;
 }
 
 interface Live {
@@ -66,7 +68,8 @@ class Terms {
     });
   }
 
-  async open(kind: TermKind): Promise<number> {
+  /** workspace verilirse (yalnızca Kali) oturum o alanın ağ modundan geçer. */
+  async open(kind: TermKind, workspace: string | null = null): Promise<number> {
     this.start();
     const term = new Terminal({
       fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
@@ -99,13 +102,13 @@ class Terms {
       return true;
     });
 
-    const id = await ipc.termOpen(kind, 120, 32);
+    const { id, net } = await ipc.termOpen(kind, 120, 32, workspace);
     this.live.set(id, { term, fit, el });
     for (const chunk of this.pending.get(id) ?? []) term.write(chunk);
     this.pending.delete(id);
     term.onData((d) => void ipc.termWrite(id, d).catch(() => {}));
     term.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows).catch(() => {}));
-    this.list = [...this.list, { id, kind, title: TITLES[kind], exited: false }];
+    this.list = [...this.list, { id, kind, title: net ? `${TITLES[kind]} · ${net}` : TITLES[kind], exited: false, net }];
     this.active = id;
     return id;
   }
@@ -154,8 +157,48 @@ class Terms {
 
 export const terms = new Terms();
 
-/** Kali sayfasının hedefi (sayfa açılırken aktif sekmenin adresiyle doldurulur). */
-export const kaliCtx = $state({ target: "" });
+type Dock = "right" | "bottom";
+const saved = (k: string) => localStorage.getItem(`kuzgun.term.${k}`);
+
+/** Terminal panelinin yeri ve boyutu (kabukta saklanır). */
+class Panel {
+  open = $state(saved("open") === "1");
+  dock = $state<Dock>(saved("dock") === "bottom" ? "bottom" : "right");
+  width = $state(Number(saved("width")) || 560);
+  height = $state(Number(saved("height")) || 300);
+  /** Yeni Kali terminalleri Kuzgun ağından geçsin mi? */
+  routed = $state(saved("routed") === "1");
+  /** Hedef elle girildiyse aktif sekmeyi izlemeyi bırak. */
+  target = $state("");
+  pinned = $state(false);
+
+  private save() {
+    localStorage.setItem("kuzgun.term.open", this.open ? "1" : "0");
+    localStorage.setItem("kuzgun.term.dock", this.dock);
+    localStorage.setItem("kuzgun.term.width", String(this.width));
+    localStorage.setItem("kuzgun.term.height", String(this.height));
+    localStorage.setItem("kuzgun.term.routed", this.routed ? "1" : "0");
+  }
+  toggle(v = !this.open) {
+    this.open = v;
+    this.save();
+  }
+  setDock(d: Dock) {
+    this.dock = d;
+    this.save();
+  }
+  setRouted(v: boolean) {
+    this.routed = v;
+    this.save();
+  }
+  resize(px: number) {
+    if (this.dock === "right") this.width = Math.round(Math.min(Math.max(px, 300), window.innerWidth - 420));
+    else this.height = Math.round(Math.min(Math.max(px, 150), window.innerHeight - 220));
+    this.save();
+  }
+}
+
+export const termPanel = new Panel();
 
 /** Kabuk için güvenli tek tırnaklı değer: kontrol karakterleri (satır sonu dahil) atılır. */
 export function shq(v: string): string {

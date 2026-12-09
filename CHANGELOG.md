@@ -2,6 +2,18 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Değişti
+- **Kali artık ayrı bir sayfa değil, sayfanın sağına ya da altına yapışan bir panel** (`Ctrl+Shift+K`, kenar çubuğunda
+  terminal düğmesi). Boyutlandırılabilir; kapatınca terminaller çalışmaya devam eder.
+- Araç menüsü kompakt ve aranabilir; hedef aktif sekmeyi kendiliğinden izler.
+
+### Eklendi
+- **Kali'yi Kuzgun ağından geçirme** (Tor, Anti-DPI, WireGuard, proxy): proxy ortam değişkenleri + proxychains;
+  WSL mirrored ağ modu kullanıcı onayıyla ayarlanır.
+- Yerel yönlendirici aynı portta HTTP proxy (CONNECT ve düz HTTP) da konuşur.
+
 ## [0.2.0] — 2026-12-09
 İlk herkese açık sürüm.
 

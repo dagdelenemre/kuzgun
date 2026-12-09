@@ -25,7 +25,7 @@ Sonraki sürümler uygulama içinden güncellenir (Ayarlar → Genel → Güncel
 
 **Öne çıkanlar:** dikey/yatay sekmeler · çalışma alanları · bölünmüş görünüm · komut paleti · alan başına Tor / WireGuard /
 Anti-DPI / proxy · dahili reklam engelleyici · Chrome eklentileri · DoH · parmak izi koruması · şifreli yerel veri ·
-geliştirici/siber araçları (CDP denetçi, istek tekrarlayıcı, çerez düzenleyici, kod çözücü) · gömülü Kali (WSL2) terminali ·
+geliştirici/siber araçları (CDP denetçi, istek tekrarlayıcı, çerez düzenleyici, kod çözücü) · sayfanın yanına yapışan Kali (WSL2) terminali ·
 CSS temaları ve JS modül API'si · `config.toml` ile her şey.
 
 ## Çalıştırma
@@ -120,22 +120,31 @@ Sertifika hataları yalnızca o alan Proxy modundayken ve bu izin açıkken kabu
 - **Modüller (JS API):** kabuğa komut ve panel ekleyen ES modülleri. Tüm yetkiyle çalışır, yalnızca adıyla etkinleştirilenler yüklenir.
   Belge: [docs/MODULLER.md](docs/MODULLER.md).
 
-## Kali (WSL2) — `Ctrl+Shift+K`
-`kuzgun:kali` sayfası, Windows'un WSL2 altyapısı üzerindeki Kali Linux'a gömülü terminal ve araç menüsü sunar.
-VirtualBox/VMware gerekmez: WSL2 arka planda görünmez, hafif bir çekirdek çalıştırır, 1-2 saniyede açılır, belleği ihtiyaca göre alır.
+## Kali (WSL2) terminal paneli — `Ctrl+Shift+K`
+Sayfanın **sağına ya da altına** yapışan terminal paneli; Windows'un WSL2 altyapısı üzerindeki Kali Linux'a bağlanır.
+VirtualBox/VMware gerekmez: WSL2 arka planda görünmez, hafif bir çekirdek çalıştırır, 1-2 saniyede açılır.
+Panel `Ctrl+Shift+K`, kenar çubuğundaki terminal düğmesi ya da komut paleti ile açılıp kapanır; kapatınca terminaller çalışmaya devam eder.
 
-- **Kurulum:** sayfadaki "Kali'yi kur" düğmesi `wsl --install -d kali-linux` komutunu sayfanın terminalinde çalıştırır
+- **Kurulum:** Kali yoksa panelde "Kali'yi kur" çıkar; `wsl --install -d kali-linux` panelin terminalinde çalışır
   (WSL kapalıysa önce o etkinleşir; yönetici izni ve bir kez yeniden başlatma gerekebilir). Sonunda kullanıcı adı/parola sorulur.
-- **Araç menüsü:** keşif, web, parola, istismar ve arayüzlü araçlar. Tıklayınca komut terminale **yazılır**, Enter'a sen basarsın.
-  `{url}`, `{host}`, `{domain}` hedef alanından doldurulur ve kabuk için tırnaklanır (adres içindeki `;`, `$()` ya da satır sonu komut olarak çalışmaz).
-  Sayfa `Ctrl+Shift+K` ile açılınca hedef, o an açık olan sitedir.
-- **Araç paketleri:** `kali-linux-default`, `kali-tools-web` vb. metapaketler tek tıkla `apt install` komutu olarak yazılır.
-- **Arayüzlü araçlar:** Burp Suite, ZAP, Wireshark Windows 11'in WSLg'si sayesinde ayrı pencerede açılır; tam Kali masaüstü için Win-KeX (`kex --win -s`).
-- **Terminaller:** birden fazla oturum (Kali, Kali root, PowerShell, cmd); sayfadan çıkıp dönünce geçmiş kaybolmaz.
-  Kopyala/yapıştır `Ctrl+Shift+C / V`; terminalde `Ctrl+harf` kısayolları kabuğa gider (Ctrl+W, Ctrl+R…).
-- **Güvenlik:** terminali yalnızca Kuzgun'un kendi arayüzü açabilir, web sayfaları açamaz; çalıştırılabilecek programlar sabit bir listedir.
-- **Ağ:** WSL2 varsayılan olarak NAT arkasındadır. Yerel ağ taraması için `%USERPROFILE%\.wslconfig` içine
-  `[wsl2]` altında `networkingMode=mirrored` yazıp `wsl --shutdown` yapabilirsin.
+- **Hedef:** aktif sekmeyi kendiliğinden izler; tıklayıp elle değiştirebilirsin (↻ ile yeniden izlemeye döner).
+- **Araçlar menüsü:** aranabilir liste (nmap, whatweb, subfinder, nikto, gobuster, ffuf, sqlmap, nuclei, hydra, msfconsole,
+  Burp/ZAP/Wireshark…) ve apt paketleri. Seçince komut hedefle doldurulup terminale **yazılır**, Enter'a sen basarsın.
+  Hedef kabuk için tırnaklanır (adresteki `;`, `$()` ya da satır sonu komut olarak çalışmaz).
+- **Terminaller:** Kali, Kali (root), PowerShell, cmd; birden çok oturum. Kopyala/yapıştır `Ctrl+Shift+C / V`;
+  terminalde `Ctrl+harf` kısayolları kabuğa gider (Ctrl+W, Ctrl+R…). Arayüzlü araçlar Windows 11'in WSLg'siyle ayrı pencerede açılır.
+
+### Kali'yi Kuzgun ağından geçirmek
+Kuzgun'un ağ modları (Tor, Anti-DPI, WireGuard, Proxy) normalde yalnızca **tarayıcı sekmelerine** uygulanır; Kali kendi
+sanal ağından doğrudan çıkar. Paneldeki **Doğrudan / Kuzgun ağı** düğmesi açıkken yeni Kali terminalleri o alanın ağ modundan çıkar:
+
+- `http_proxy` / `https_proxy` / `ALL_PROXY` ayarlı gelir: curl, wget, apt, Python ve Go araçları (nuclei, ffuf, gobuster, subfinder…) otomatik geçer.
+  Kuzgun'un yerel yönlendiricisi aynı portta hem SOCKS5 hem HTTP proxy (CONNECT + düz HTTP) konuşur.
+- Diğer araçlar `proxychains4` ile sarılır (menü bunu kendisi yapar; DNS de uzakta çözülür). nmap bu modda `-sT -Pn` ile çalışır.
+- **Sınır:** ham paketler (nmap `-sS`, ping, UDP, traceroute) hiçbir proxy'den geçemez; bunlar doğrudan gider ya da çalışmaz.
+  Kuzgun bunu engelleyemez; anonimlik gerekiyorsa yalnızca TCP araçları kullan.
+- Kali'nin Kuzgun'a ulaşabilmesi için WSL **mirrored** ağ modunda olmalı. İlk açışta Kuzgun onayını ister,
+  `%USERPROFILE%\.wslconfig` dosyasını günceller (eskisi `.wslconfig.kuzgun-yedek`) ve WSL'i yeniden başlatır. Windows 11 22H2+ gerekir.
 
 Yalnızca sahibi olduğun ya da test etme iznin olan sistemlerde kullan.
 
@@ -180,7 +189,7 @@ people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is avail
 - **Tabs & workspaces:** vertical or horizontal tabs, workspaces with their own isolated browser profile, split view, command palette (`Ctrl+K`).
 - **Network per workspace:** direct, Anti-DPI (TLS ClientHello splitting), embedded Tor (Arti), userspace WireGuard, or an upstream proxy such as Burp. If the chosen path fails, it never silently falls back to a direct connection.
 - **Privacy:** built-in adblock-rust engine, DNS-over-HTTPS, WebRTC leak protection, fingerprint noise, DPAPI-encrypted local data.
-- **Tools:** CDP inspector, request repeater, cookie/storage editor, decoder, header rules, user scripts, and an embedded Kali Linux (WSL2) terminal with a tool launcher (`Ctrl+Shift+K`).
+- **Tools:** CDP inspector, request repeater, cookie/storage editor, decoder, header rules, user scripts, and a Kali Linux (WSL2) terminal panel docked beside the page (`Ctrl+Shift+K`), optionally routed through the workspace's network mode.
 - **Customization:** visual settings, `config.toml` with live reload, CSS themes, JS module API, Chrome extensions.
 - **Updates:** signed auto-updates from GitHub Releases.
 

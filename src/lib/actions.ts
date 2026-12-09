@@ -3,8 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ipc } from "./ipc";
 import { app } from "./store.svelte";
 import { t } from "./i18n.svelte";
-import { BOOKMARKS_URL, HISTORY_URL, KALI_URL, SETTINGS_URL, isInternal, NEWTAB_URL, resolveInput } from "./url";
-import { kaliCtx } from "./term.svelte";
+import { BOOKMARKS_URL, HISTORY_URL, SETTINGS_URL, isInternal, NEWTAB_URL, resolveInput } from "./url";
+import { termPanel } from "./term.svelte";
 import { BUILTIN_THEMES } from "./theme";
 import { tools, type Panel } from "./tools.svelte";
 
@@ -137,12 +137,7 @@ export function registerBuiltins() {
     if (app.workspaces.length > 1) return ipc.workspaceDelete(app.activeWorkspace);
   });
   A("settings.open", "settings", () => openInternal(SETTINGS_URL));
-  A("kali.open", "terminal", () => {
-    // Hedef: o an açık olan web sayfası.
-    const tab = cur();
-    if (tab && !isInternal(tab.url)) kaliCtx.target = tab.url;
-    return openInternal(KALI_URL);
-  });
+  A("kali.open", "terminal", () => termPanel.toggle());
   A("settings.file", "code", () => ipc.openConfigFile());
   A("bookmark.toggle", "star", () => toggleBookmark());
 

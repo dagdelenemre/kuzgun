@@ -3,11 +3,10 @@
   import NewTab from "./NewTab.svelte";
   import Library from "./Library.svelte";
   import Settings from "./Settings.svelte";
-  import Kali from "./Kali.svelte";
   import { app } from "../lib/store.svelte";
   import { ipc } from "../lib/ipc";
   import { freeze } from "../lib/freeze.svelte";
-  import { BOOKMARKS_URL, HISTORY_URL, KALI_URL, SETTINGS_URL, isInternal } from "../lib/url";
+  import { BOOKMARKS_URL, HISTORY_URL, SETTINGS_URL, isInternal } from "../lib/url";
 
   let el: HTMLDivElement;
   let last = "";
@@ -55,8 +54,6 @@
       <Library mode="bookmarks" />
     {:else if url === SETTINGS_URL}
       <Settings />
-    {:else if url === KALI_URL}
-      <Kali />
     {:else}
       <NewTab />
     {/if}

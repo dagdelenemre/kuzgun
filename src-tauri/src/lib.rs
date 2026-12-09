@@ -186,6 +186,8 @@ pub fn run() {
             term::term_resize,
             term::term_close,
             term::kali_status,
+            term::kali_net_status,
+            term::kali_enable_mirrored,
             updater::update_check,
             updater::update_install,
             commands::get_snapshot,

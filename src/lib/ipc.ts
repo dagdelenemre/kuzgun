@@ -8,7 +8,10 @@ export const ipc = {
   updateCheck: () =>
     invoke<{ current: string; available: { version: string; notes: string | null; date: string | null } | null }>("update_check"),
   updateInstall: () => invoke<void>("update_install"),
-  termOpen: (kind: string, cols: number, rows: number) => invoke<number>("term_open", { kind, cols, rows }),
+  termOpen: (kind: string, cols: number, rows: number, workspace: string | null) =>
+    invoke<{ id: number; net: string | null }>("term_open", { kind, cols, rows, workspace }),
+  kaliNetStatus: () => invoke<boolean>("kali_net_status"),
+  kaliEnableMirrored: () => invoke<void>("kali_enable_mirrored"),
   termWrite: (id: number, data: string) => invoke<void>("term_write", { id, data }),
   termResize: (id: number, cols: number, rows: number) => invoke<void>("term_resize", { id, cols, rows }),
   termClose: (id: number) => invoke<void>("term_close", { id }),
