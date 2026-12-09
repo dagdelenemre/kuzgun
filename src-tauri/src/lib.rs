@@ -6,6 +6,7 @@ mod crypto;
 mod net;
 mod keys;
 mod store;
+mod tools;
 mod webview;
 
 use std::sync::Mutex;
@@ -82,6 +83,7 @@ pub fn run() {
             app.manage(db);
 
             net::init(handle.clone(), cfg.net_config(), paths.data_dir.clone());
+            tools::load_rules(&paths.data_dir.join("header-rules.json"));
             adblock::set_settings(cfg.privacy.adblock, cfg.privacy.adblock_allowlist.clone());
             if cfg.privacy.adblock {
                 adblock::start(&handle, paths.adblock_dir(), cfg.privacy.adblock_lists.clone());
@@ -173,6 +175,13 @@ pub fn run() {
             commands::set_content_bounds,
             commands::focus_content,
             commands::focus_shell,
+            commands::cdp_call,
+            commands::cdp_subscribe,
+            commands::cdp_unsubscribe,
+            commands::header_rules_get,
+            commands::header_rules_set,
+            commands::workspace_set_proxy,
+            commands::repeater_send,
             commands::workspace_set_network,
             commands::workspace_set_ephemeral,
             commands::tor_new_identity,

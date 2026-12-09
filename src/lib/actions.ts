@@ -5,6 +5,7 @@ import { app } from "./store.svelte";
 import { t } from "./i18n.svelte";
 import { BOOKMARKS_URL, HISTORY_URL, isInternal, NEWTAB_URL, resolveInput } from "./url";
 import { BUILTIN_THEMES } from "./theme";
+import { tools, type Panel } from "./tools.svelte";
 
 export interface Action {
   id: string;
@@ -166,6 +167,12 @@ export function registerBuiltins() {
     },
   });
   A("adblock.update", "download", () => ipc.adblockUpdate());
+
+  // Siber araçlar paneli
+  A("tools.toggle", "sliders", () => tools.toggle());
+  for (const [p, icon] of [["network", "activity"], ["repeater", "repeat"], ["storage", "database"], ["cert", "lock"], ["decoder", "code"], ["rules", "sliders"]] as const) {
+    register({ id: `tools.${p}`, icon, label: () => t("tools.open_panel", { name: t(`tools.${p}`) }), run: () => tools.toggle(p as Panel) });
+  }
   A("history.open", "clock", () => openInternal(HISTORY_URL));
   A("bookmarks.open", "star", () => openInternal(BOOKMARKS_URL));
   A("settings.data_dir", "folder", () => ipc.openDataDir());

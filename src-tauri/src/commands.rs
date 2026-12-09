@@ -309,6 +309,65 @@ pub fn adblock_update(app: AppHandle) -> R<()> {
     browser::call(&app, |b| crate::adblock::update(&b.app, b.paths.adblock_dir(), b.config.privacy.adblock_lists.clone()))
 }
 
+// ───────────── siber araçlar ─────────────
+
+#[tauri::command]
+pub async fn cdp_call(app: AppHandle, tab: u64, method: String, params: Option<String>) -> R<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let params = params.unwrap_or_else(|| "{}".into());
+    browser::call(&app, move |b| {
+        b.cdp_call(
+            tab,
+            &method,
+            &params,
+            Box::new(move |r| {
+                let _ = tx.send(r);
+            }),
+        )
+    })?;
+    rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|_| "CDP zaman aşımı".to_string())?
+}
+
+#[tauri::command]
+pub fn cdp_subscribe(app: AppHandle, tab: u64, events: Vec<String>, enables: Vec<String>) -> R<()> {
+    browser::call(&app, move |b| b.cdp_subscribe(tab, events, enables))
+}
+
+#[tauri::command]
+pub fn cdp_unsubscribe(app: AppHandle, tab: u64) -> R<()> {
+    browser::call(&app, move |b| b.cdp_unsubscribe(tab))
+}
+
+#[tauri::command]
+pub fn header_rules_get() -> R<Vec<crate::tools::HeaderRule>> {
+    Ok(crate::tools::rules())
+}
+
+#[tauri::command]
+pub fn header_rules_set(app: AppHandle, rules: Vec<crate::tools::HeaderRule>) -> R<()> {
+    crate::tools::set_rules(rules)?;
+    browser::call(&app, |b| b.refresh_filters())
+}
+
+#[tauri::command]
+pub fn workspace_set_proxy(app: AppHandle, id: String, url: String, trust: bool) -> R<()> {
+    browser::call(&app, move |b| b.set_ws_proxy(&id, url, trust))
+}
+
+/// İsteği verilen (yoksa aktif) çalışma alanının ağ yolundan yeniden gönderir.
+#[tauri::command]
+pub async fn repeater_send(
+    app: AppHandle,
+    workspace: Option<String>,
+    request: crate::tools::RepeatRequest,
+) -> R<crate::tools::RepeatResponse> {
+    let port = browser::call(&app, move |b| {
+        let ws = workspace.unwrap_or_else(|| b.active_workspace());
+        b.ensure_net(&ws).map_err(|e| e.to_string())
+    })??;
+    crate::tools::repeat(port, request).await
+}
+
 // ───────────── geçmiş / yer imleri ─────────────
 
 fn store(app: &AppHandle) -> tauri::State<'_, Store> {

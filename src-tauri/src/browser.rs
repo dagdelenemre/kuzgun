@@ -135,6 +135,19 @@ pub struct Workspace {
     /// Geçici alan: geçmiş tutulmaz, sekmeleri hatırlanmaz, verisi her açılışta silinir.
     #[serde(default)]
     pub ephemeral: bool,
+    /// Alana özel harici proxy (Burp/ZAP); boşsa config'teki network.upstream_proxy.
+    #[serde(default)]
+    pub proxy_url: String,
+    /// Proxy modunda araya giren proxy'nin TLS sertifikasını kabul et.
+    #[serde(default)]
+    pub trust_proxy_cert: bool,
+}
+
+/// Araç panelinin bir sekmede istediği CDP abonelikleri (webview yeniden oluşunca tekrar uygulanır).
+#[derive(Clone, Default)]
+struct CdpSub {
+    events: Vec<String>,
+    enables: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -235,6 +248,7 @@ pub struct Browser {
     /// Parmak izi gürültüsü için alan başına oturum tohumu.
     fp_seeds: HashMap<String, u32>,
     last_blocked_emit: HashMap<u64, Instant>,
+    cdp_subs: HashMap<u64, CdpSub>,
 }
 
 impl Browser {
@@ -261,6 +275,7 @@ impl Browser {
             dirty: false,
             fp_seeds: HashMap::new(),
             last_blocked_emit: HashMap::new(),
+            cdp_subs: HashMap::new(),
         };
         b.restore();
         b
@@ -275,6 +290,16 @@ impl Browser {
     fn mode_of(&self, ws: &str) -> crate::net::Mode {
         let m = self.workspace(ws).map(|w| w.network.as_str()).unwrap_or("");
         crate::net::Mode::parse(if m.is_empty() { &self.config.network.default_mode } else { m })
+    }
+
+    /// Alanın yerel proxy dinleyicisini açar (yoksa) ve alan ayarlarını ağ katmanına aktarır.
+    pub fn ensure_net(&self, ws: &str) -> std::io::Result<u16> {
+        let net = crate::net::get();
+        let port = net.ensure_listener(ws, self.mode_of(ws))?;
+        if let Some(w) = self.workspace(ws) {
+            net.set_proxy(ws, Some(w.proxy_url.clone()), w.trust_proxy_cert);
+        }
+        Ok(port)
     }
 
     fn is_ephemeral(&self, ws: &str) -> bool {
@@ -462,8 +487,7 @@ impl Browser {
             Some(EnvSlot::Pending(list)) => list.push(id),
             None => {
                 // Tüm trafik alanın yerel proxy portundan geçer (mod değişimi yeniden başlatma gerektirmez).
-                let mode = self.mode_of(&ws);
-                let port = match crate::net::get().ensure_listener(&ws, mode) {
+                let port = match self.ensure_net(&ws) {
                     Ok(p) => p,
                     Err(e) => {
                         eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
@@ -548,7 +572,7 @@ impl Browser {
         let env = env.clone();
         let seed = self.fp_seed(&ws);
         let tab = self.tabs.get_mut(&id).expect("sekme var");
-        match webview::setup(&self.app, id, controller, &env, &self.config, seed) {
+        match webview::setup(&self.app, id, controller, &env, &ws, &self.config, seed) {
             Ok(view) => {
                 match popup {
                     // Açılır pencere: WebView2 kendisi gezinir, açan sayfayla bağlantı (window.opener) korunur.
@@ -556,6 +580,9 @@ impl Browser {
                     None => view.navigate(&tab.info.url.clone()),
                 }
                 tab.view = Some(view);
+                if let Some(sub) = self.cdp_subs.get(&id).cloned() {
+                    self.apply_cdp_sub(id, &sub);
+                }
                 self.refresh_visibility();
                 if self.visible_target() == Some(id) {
                     if let Some(v) = &self.tabs[&id].view {
@@ -839,6 +866,7 @@ impl Browser {
 
     pub fn close_tab(&mut self, id: u64) {
         let Some(tab) = self.tabs.remove(&id) else { return };
+        self.cdp_subs.remove(&id);
         let ws = tab.info.workspace.clone();
         let order = self.order.entry(ws.clone()).or_default();
         let pos = order.iter().position(|x| *x == id).unwrap_or(0);
@@ -1021,7 +1049,16 @@ impl Browser {
             "ws-{:x}",
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
         );
-        let ws = Workspace { id: id.clone(), name, color, icon, network: String::new(), ephemeral: false };
+        let ws = Workspace {
+            id: id.clone(),
+            name,
+            color,
+            icon,
+            network: String::new(),
+            ephemeral: false,
+            proxy_url: String::new(),
+            trust_proxy_cert: false,
+        };
         self.workspaces.push(ws.clone());
         self.order.insert(id.clone(), vec![]);
         self.active.insert(id, None);
@@ -1072,6 +1109,67 @@ impl Browser {
         crate::net::get().set_mode(id, m);
         self.dirty = true;
         let _ = self.app.emit("workspaces-changed", &self.workspaces);
+    }
+
+    pub fn set_ws_proxy(&mut self, id: &str, url: String, trust: bool) {
+        if let Some(w) = self.workspaces.iter_mut().find(|w| w.id == id) {
+            w.proxy_url = url.trim().to_string();
+            w.trust_proxy_cert = trust;
+        }
+        crate::net::get().set_proxy(id, Some(url), trust);
+        self.dirty = true;
+        let _ = self.app.emit("workspaces-changed", &self.workspaces);
+    }
+
+    // ───────────── araç paneli (CDP) ─────────────
+
+    fn apply_cdp_sub(&self, id: u64, sub: &CdpSub) {
+        let Some(v) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) else { return };
+        v.cdp_subscribe(&self.app, id, &sub.events);
+        for m in &sub.enables {
+            v.cdp_call(m, "{}", Box::new(|_| {}));
+        }
+    }
+
+    pub fn cdp_subscribe(&mut self, id: u64, events: Vec<String>, enables: Vec<String>) {
+        let sub = CdpSub { events, enables };
+        self.apply_cdp_sub(id, &sub);
+        self.cdp_subs.insert(id, sub);
+    }
+
+    pub fn cdp_unsubscribe(&mut self, id: u64) {
+        if self.cdp_subs.remove(&id).is_some() {
+            if let Some(v) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
+                v.cdp_unsubscribe();
+                v.cdp_call("Network.disable", "{}", Box::new(|_| {}));
+                v.cdp_call("Security.disable", "{}", Box::new(|_| {}));
+            }
+        }
+    }
+
+    pub fn cdp_call(&mut self, id: u64, method: &str, params: &str, done: Box<dyn FnOnce(Result<String, String>) + Send>) {
+        match self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
+            Some(v) => v.cdp_call(method, params, done),
+            None => done(Err("sekme yüklü değil".into())),
+        }
+    }
+
+    /// Başlık kuralları değişince istek yakalama filtrelerini güncelle.
+    pub fn refresh_filters(&self) {
+        for t in self.tabs.values() {
+            if let Some(v) = &t.view {
+                v.apply_settings(&self.config);
+            }
+        }
+    }
+
+    /// Kabuktaki araç panelini açtırır (ör. sağ tık → kodçözücü).
+    pub fn open_tool(&self, panel: &str, input: String) {
+        let _ = self.app.emit("tools-open", serde_json::json!({ "panel": panel, "input": input }));
+    }
+
+    pub fn active_workspace(&self) -> String {
+        self.active_ws.clone()
     }
 
     pub fn set_ephemeral(&mut self, id: &str, eph: bool) {
@@ -1194,6 +1292,8 @@ impl Browser {
             icon: "●".into(),
             network: String::new(),
             ephemeral: false,
+            proxy_url: String::new(),
+            trust_proxy_cert: false,
         }
     }
 

@@ -65,6 +65,10 @@ struct WsEntry {
     port: u16,
     mode: Mode,
     generation: watch::Sender<u64>,
+    /// Bu alana özel harici proxy (boşsa config'teki upstream_proxy).
+    upstream: Option<String>,
+    /// "proxy" modunda proxy'nin (Burp/ZAP) kendi TLS sertifikasını kabul et.
+    trust_cert: bool,
 }
 
 pub struct Net {
@@ -118,7 +122,7 @@ impl Net {
         std_listener.set_nonblocking(true)?;
         let port = std_listener.local_addr()?.port();
         let (tx, _) = watch::channel(0u64);
-        self.ws.lock().unwrap().insert(ws.to_string(), WsEntry { port, mode, generation: tx });
+        self.ws.lock().unwrap().insert(ws.to_string(), WsEntry { port, mode, generation: tx, upstream: None, trust_cert: false });
         self.on_mode_selected(mode);
 
         let me = self.clone();
@@ -146,6 +150,23 @@ impl Net {
             }
         });
         Ok(port)
+    }
+
+    /// Alana özel proxy adresi ve sertifika güveni. Proxy modundaysa bağlantılar yenilenir.
+    pub fn set_proxy(&self, ws: &str, upstream: Option<String>, trust_cert: bool) {
+        if let Some(e) = self.ws.lock().unwrap().get_mut(ws) {
+            let changed = e.upstream != upstream || e.trust_cert != trust_cert;
+            e.upstream = upstream.filter(|u| !u.trim().is_empty());
+            e.trust_cert = trust_cert;
+            if changed && e.mode == Mode::Proxy {
+                e.generation.send_modify(|g| *g += 1);
+            }
+        }
+    }
+
+    /// Sertifika hatası kabul edilebilir mi? Yalnızca proxy modunda ve kullanıcı izin verdiyse.
+    pub fn allows_cert_errors(&self, ws: &str) -> bool {
+        self.ws.lock().unwrap().get(ws).map(|e| e.mode == Mode::Proxy && e.trust_cert).unwrap_or(false)
     }
 
     /// Modu değiştirir ve alanın açık bağlantılarını keser.
@@ -206,7 +227,7 @@ impl Net {
             Mode::Direct | Mode::Antidpi => self.connect_direct(&host, port).await.map(|s| Box::new(s) as Box<dyn Io>),
             Mode::Tor => self.tor.connect(ws, &host, port).await.map(|s| Box::new(s) as Box<dyn Io>),
             Mode::Wireguard => self.wg.connect(&host, port).await.map(|s| Box::new(s) as Box<dyn Io>),
-            Mode::Proxy => self.connect_upstream_proxy(&host, port).await.map(|s| Box::new(s) as Box<dyn Io>),
+            Mode::Proxy => self.connect_upstream_proxy(ws, &host, port).await.map(|s| Box::new(s) as Box<dyn Io>),
         };
         let mut upstream = match upstream {
             Ok(u) => u,
@@ -263,8 +284,9 @@ impl Net {
         Err(last)
     }
 
-    async fn connect_upstream_proxy(&self, host: &str, port: u16) -> Result<TcpStream, String> {
-        let url = self.cfg.read().unwrap().upstream_proxy.clone();
+    async fn connect_upstream_proxy(&self, ws: &str, host: &str, port: u16) -> Result<TcpStream, String> {
+        let own = self.ws.lock().unwrap().get(ws).and_then(|e| e.upstream.clone());
+        let url = own.unwrap_or_else(|| self.cfg.read().unwrap().upstream_proxy.clone());
         let (scheme, addr) = url.split_once("://").unwrap_or(("http", url.as_str()));
         let addr = addr.trim_end_matches('/');
         let mut s = TcpStream::connect(addr).await.map_err(|e| format!("proxy {addr}: {e}"))?;

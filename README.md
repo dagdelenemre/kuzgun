@@ -50,6 +50,21 @@ Diğer korumalar:
 **Dürüst sınırlar:** Tor modu IP adresini gizler ama Tor Browser'ın anonimliğini sağlamaz (Chromium parmak izi tek tipleştirilemez).
 Yerel SOCKS portları yalnızca 127.0.0.1'e açıktır, ama aynı bilgisayardaki başka bir program da bunlara bağlanabilir.
 
+## Siber araçlar (3. aşama)
+`Ctrl+Shift+E` sağda bir araç paneli açar (genişliği kenarından sürüklenir). Panel yalnızca açıkken çalışır; kapalıyken ek maliyeti yoktur.
+
+| Panel | Ne yapar |
+|---|---|
+| Ağ | Sekmenin tüm istekleri (Chrome DevTools Protocol): süzme, tür filtreleri, ham istek/yanıt başlıkları (çerezler dahil), gövde, "cURL kopyala", "Tekrarla'ya gönder" |
+| Tekrarla | İsteği düzenleyip yeniden gönder; istek **alanın ağ yolundan** geçer (Tor/Burp/Anti-DPI). Yönlendirmeler izlenmez, "geçersiz TLS'yi kabul et" seçeneği var |
+| Depolama | Çerezler (HttpOnly dahil), localStorage, sessionStorage: düzenle, sil, ekle; tümünü JSON olarak panoya kopyala/içe aktar; JWT değerleri tanınır |
+| Sertifika | TLS sürümü, şifre takımı, konu/veren/SAN, geçerlilik; tüm zincir için SHA-256/SHA-1 parmak izi, PEM kopyalama |
+| Kodçözücü | Zincirlenebilir işlemler (Base64, URL, HTML, Hex, Unicode, JWT, MD5/SHA, JSON, Unix zamanı…); girdiye göre öneri. Sayfada seçilen metin: sağ tık → "Kodçözücüye gönder" (`Ctrl+Shift+Y` paneli açar) |
+| Kurallar | Alana özel Burp/ZAP adresi ve "proxy sertifikasına güven"; istek başlığı kuralları (ör. `X-Forwarded-For` koy, `Referer` sil) |
+
+**Burp ile kullanım:** Kurallar → alan proxy'si `http://127.0.0.1:8080`, "sertifikasını kabul et"i işaretle, "Bu alanı Proxy moduna al".
+Sertifika hataları yalnızca o alan Proxy modundayken ve bu izin açıkken kabul edilir; diğer alanlarda Chromium'un uyarısı aynen kalır.
+
 ## Güvenlik notları
 - Sekmeler Tauri webview'i değil, ham WebView2 kontrolcüleri. Web sayfalarına hiçbir Tauri betiği enjekte edilmez ve sayfalar Rust komutlarını çağıramaz.
 - Kabuk webview'i yalnızca uygulamanın kendi sayfalarında kalabilir (dışarıya gezinme engellenir) ve sıkı bir CSP ile çalışır.

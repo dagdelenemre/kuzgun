@@ -98,10 +98,10 @@
 - [x] Yerel veri şifreleme (DPAPI), geçici alanlar, geçmiş saklama süresi
 
 ### 3. Aşama — Siber araçlar
-- [ ] İstek/yanıt denetçisi (CDP Network) + header kuralları + yeniden gönderme
-- [ ] Alan başına harici proxy (Burp/ZAP), sertifika görüntüleyici
-- [ ] Çerez/localStorage/sessionStorage editörü, JWT çözücü
-- [ ] Kodçözücü paneli (Base64/URL/HTML/Hex/JWT/hash)
+- [x] İstek/yanıt denetçisi (CDP Network) + başlık kuralları + tekrarla (alanın ağ yolundan)
+- [x] Alan başına harici proxy (Burp/ZAP) + proxy sertifikasına alan bazlı güven, sertifika görüntüleyici
+- [x] Çerez (HttpOnly dahil)/localStorage/sessionStorage editörü, JSON dışa/içe aktarma, JWT çözücü
+- [x] Kodçözücü paneli (zincirlenebilir tarif, otomatik öneri, sağ tık → kodçözücüye gönder)
 
 ### 4. Aşama — Güç özellikleri
 - [ ] Bölünmüş görünüm (2–4 sayfa)

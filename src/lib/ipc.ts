@@ -1,7 +1,7 @@
 // Rust çekirdeğiyle konuşan tek katman. Komut adları src-tauri/src/commands.rs ile eşleşir.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, emit, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Bookmark, Config, HistoryEntry, ImportResult, NetMode, Snapshot, Suggestion, Tab, TorStatus, WgStatus, Workspace } from "./types";
+import type { Bookmark, Config, HeaderRule, HistoryEntry, RepeatRequest, RepeatResponse, ImportResult, NetMode, Snapshot, Suggestion, Tab, TorStatus, WgStatus, Workspace } from "./types";
 
 export const ipc = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
@@ -67,6 +67,15 @@ export const ipc = {
   netStatus: () => invoke<{ tor: TorStatus; wg: WgStatus }>("net_status"),
   adblockToggleSite: (url: string) => invoke<boolean>("adblock_toggle_site", { url }),
   adblockUpdate: () => invoke<void>("adblock_update"),
+  cdpCall: <T = unknown>(tab: number, method: string, params: object = {}) =>
+    invoke<string>("cdp_call", { tab, method, params: JSON.stringify(params) }).then((r) => (r ? JSON.parse(r) : {}) as T),
+  cdpSubscribe: (tab: number, events: string[], enables: string[]) => invoke<void>("cdp_subscribe", { tab, events, enables }),
+  cdpUnsubscribe: (tab: number) => invoke<void>("cdp_unsubscribe", { tab }),
+  headerRulesGet: () => invoke<HeaderRule[]>("header_rules_get"),
+  headerRulesSet: (rules: HeaderRule[]) => invoke<void>("header_rules_set", { rules }),
+  workspaceSetProxy: (id: string, url: string, trust: boolean) => invoke<void>("workspace_set_proxy", { id, url, trust }),
+  repeaterSend: (request: RepeatRequest, workspace?: string) =>
+    invoke<RepeatResponse>("repeater_send", { request, workspace: workspace ?? null }),
   applyBackdrop: (kind: string) => invoke<void>("apply_backdrop", { kind }),
   memoryStats: () => invoke<{ live: number; suspended: number; discarded: number }>("memory_stats"),
 };

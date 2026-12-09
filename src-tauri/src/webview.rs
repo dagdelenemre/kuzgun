@@ -9,6 +9,7 @@
 
 use crate::adblock;
 use crate::browser;
+use crate::tools;
 use crate::config::Config;
 use crate::keys;
 use base64::Engine;
@@ -213,6 +214,7 @@ pub fn setup(
     id: u64,
     controller: ICoreWebView2Controller,
     env: &ICoreWebView2Environment,
+    ws: &str,
     cfg: &Config,
     fp_seed: u32,
 ) -> windows::core::Result<View> {
@@ -406,17 +408,27 @@ pub fn setup(
             &mut tok,
         )?;
 
-        // ── Reklam/izleyici engelleme: her istek motora sorulur ──
+        // ── Her istek: önce kullanıcının başlık kuralları, sonra reklam/izleyici engelleme ──
         let env_block = env.clone();
         core.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
                 let (Some(s), Some(a)) = (sender, args) else { return Ok(()) };
+                let req = a.Request()?;
+                let url = take_string(|p| req.Uri(p));
+                let changes = tools::changes_for(&url);
+                if !changes.is_empty() {
+                    let h = req.Headers()?;
+                    for (name, value) in changes {
+                        match value {
+                            Some(v) => h.SetHeader(&HSTRING::from(name), &HSTRING::from(v))?,
+                            None => h.RemoveHeader(&HSTRING::from(name))?,
+                        }
+                    }
+                }
                 let page = take_string(|p| s.Source(p));
                 if !adblock::active_for(&page) {
                     return Ok(());
                 }
-                let req = a.Request()?;
-                let url = take_string(|p| req.Uri(p));
                 let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
                 a.ResourceContext(&mut ctx)?;
                 if adblock::should_block(&url, &page, adblock::request_type(ctx)) {
@@ -449,6 +461,55 @@ pub fn setup(
             &mut tok,
         )?;
 
+        // Burp/ZAP gibi araya giren proxy'lerin sertifikası: yalnızca alan "proxy" modundayken ve
+        // kullanıcı bu alan için açıkça izin verdiyse kabul edilir. Diğer her durumda Chromium'un uyarısı kalır.
+        if let Ok(c14) = core.cast::<ICoreWebView2_14>() {
+            let ws_cert = ws.to_string();
+            c14.add_ServerCertificateErrorDetected(
+                &ServerCertificateErrorDetectedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(a) = args {
+                        if crate::net::get().allows_cert_errors(&ws_cert) {
+                            a.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW)?;
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut tok,
+            )?;
+        }
+
+        // Sağ tık: seçili metni kodçözücüye gönder.
+        if let (Ok(c11), Ok(env9)) = (core.cast::<ICoreWebView2_11>(), env.cast::<ICoreWebView2Environment9>()) {
+            let label = if cfg.general.language == "en" { "Send to decoder" } else { "Kodçözücüye gönder" };
+            let label = HSTRING::from(label);
+            c11.add_ContextMenuRequested(
+                &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(a) = args else { return Ok(()) };
+                    let target = a.ContextMenuTarget()?;
+                    if !get_bool(|p| target.HasSelection(p)) {
+                        return Ok(());
+                    }
+                    let text = take_string(|p| target.SelectionText(p));
+                    let item = env9.CreateContextMenuItem(&label, None, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND)?;
+                    let mut t2 = 0i64;
+                    item.add_CustomItemSelected(
+                        &CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                            let text = text.clone();
+                            browser::post(move |b| b.open_tool("decoder", text));
+                            Ok(())
+                        })),
+                        &mut t2,
+                    )?;
+                    let items = a.MenuItems()?;
+                    let mut count = 0u32;
+                    items.Count(&mut count)?;
+                    items.InsertValueAtIndex(count, &item)?;
+                    Ok(())
+                })),
+                &mut tok,
+            )?;
+        }
+
         // Parmak izi gürültüsü: her belge (ve çerçeve) oluşturulurken, sayfa betiklerinden önce çalışır.
         if cfg.privacy.fingerprint_noise {
             let script = FINGERPRINT_JS.replace("__KUZGUN_SEED__", &fp_seed.to_string());
@@ -458,7 +519,13 @@ pub fn setup(
             )?;
         }
 
-        let view = View { controller, core, visible: false, filter_on: std::cell::Cell::new(false) };
+        let view = View {
+            controller,
+            core,
+            visible: false,
+            filter_on: std::cell::Cell::new(false),
+            cdp: std::cell::RefCell::new(vec![]),
+        };
         view.apply_settings(cfg);
         Ok(view)
     }
@@ -497,6 +564,8 @@ pub struct View {
     pub visible: bool,
     /// İstek yakalama filtresi ekli mi (engelleyici kapalıyken istek başına maliyet olmasın).
     filter_on: std::cell::Cell<bool>,
+    /// Abone olunan DevTools protokolü olayları (araç paneli açıkken).
+    cdp: std::cell::RefCell<Vec<(ICoreWebView2DevToolsProtocolEventReceiver, i64)>>,
 }
 
 impl View {
@@ -507,7 +576,7 @@ impl View {
                 let _ = s4.SetIsGeneralAutofillEnabled(cfg.general.autofill);
             }
 
-            let want = cfg.privacy.adblock;
+            let want = cfg.privacy.adblock || tools::has_active_rules();
             if want != self.filter_on.get() {
                 let r = if want {
                     self.core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
@@ -671,6 +740,56 @@ impl View {
         }));
         unsafe {
             let _ = self.core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, &stream, &handler);
+        }
+    }
+
+    /// Chrome DevTools Protocol yöntemi çağırır; sonuç JSON metni olarak döner.
+    pub fn cdp_call(&self, method: &str, params: &str, done: Box<dyn FnOnce(std::result::Result<String, String>) + Send>) {
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
+            done(hr.map(|_| json).map_err(|e| e.message().to_string()));
+            Ok(())
+        }));
+        let r = unsafe { self.core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), &handler) };
+        if let Err(e) = r {
+            eprintln!("[kuzgun] CDP çağrısı başarısız ({method}): {e}");
+        }
+    }
+
+    /// Verilen CDP olaylarına abone olur; her olay kabuğa "cdp-event" olarak gider.
+    pub fn cdp_subscribe(&self, app: &AppHandle, id: u64, events: &[String]) {
+        self.cdp_unsubscribe();
+        let mut subs = self.cdp.borrow_mut();
+        for ev in events {
+            let Ok(recv) = (unsafe { self.core.GetDevToolsProtocolEventReceiver(&HSTRING::from(ev.as_str())) }) else { continue };
+            let app = app.clone();
+            let name = ev.clone();
+            let mut tok: Token = 0;
+            let ok = unsafe {
+                recv.add_DevToolsProtocolEventReceived(
+                    &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                        if let Some(a) = args {
+                            let params = take_string(|p| a.ParameterObjectAsJson(p));
+                            let _ = app.emit(
+                                "cdp-event",
+                                serde_json::json!({ "tab": id, "event": name, "params": params }),
+                            );
+                        }
+                        Ok(())
+                    })),
+                    &mut tok,
+                )
+            };
+            if ok.is_ok() {
+                subs.push((recv, tok));
+            }
+        }
+    }
+
+    pub fn cdp_unsubscribe(&self) {
+        for (recv, tok) in self.cdp.borrow_mut().drain(..) {
+            unsafe {
+                let _ = recv.remove_DevToolsProtocolEventReceived(tok);
+            }
         }
     }
 

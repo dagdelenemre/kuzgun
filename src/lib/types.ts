@@ -36,6 +36,35 @@ export interface Workspace {
   icon: string;
   network: NetMode | "";
   ephemeral: boolean;
+  proxyUrl: string;
+  trustProxyCert: boolean;
+}
+
+export interface HeaderRule {
+  enabled: boolean;
+  host: string;
+  action: "set" | "remove";
+  name: string;
+  value: string;
+}
+
+export interface RepeatRequest {
+  method: string;
+  url: string;
+  headers: [string, string][];
+  body: string | null;
+  insecure: boolean;
+}
+
+export interface RepeatResponse {
+  status: number;
+  statusText: string;
+  version: string;
+  headers: [string, string][];
+  body: string;
+  bodyTruncated: boolean;
+  size: number;
+  elapsedMs: number;
 }
 
 export interface Snapshot {

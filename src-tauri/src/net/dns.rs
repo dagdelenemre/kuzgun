@@ -149,7 +149,9 @@ impl Doh {
                     }
                     ips.sort_by_key(|ip| ip.is_ipv6());
                     if ips.is_empty() {
-                        return Err(format!("{host}: adres bulunamadı"));
+                        // Bu sunucu boş döndü (geçici hata ya da yalnızca CNAME): sıradakini dene.
+                        last_err = format!("{host}: adres bulunamadı");
+                        continue;
                     }
                     let ttl = Duration::from_secs(ttl.clamp(30, 3600) as u64);
                     self.cache.lock().unwrap().insert(key, (ips.clone(), Instant::now() + ttl));

@@ -9,6 +9,8 @@
   import Icon from "./components/Icon.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import NetBadge from "./components/NetBadge.svelte";
+  import ToolsPanel from "./components/tools/ToolsPanel.svelte";
+  import { tools } from "./lib/tools.svelte";
   import { app } from "./lib/store.svelte";
   import { events, ipc } from "./lib/ipc";
   import { registerBuiltins, runAction } from "./lib/actions";
@@ -27,6 +29,7 @@
     (async () => {
       registerBuiltins();
       unlisten.push(...(await app.init()));
+      unlisten.push(...(await tools.init()));
       initPalette();
       // İçerik sayfası odaktayken basılan kısayollar Rust'tan "action" olayı olarak gelir.
       unlisten.push(await events.on<{ action: string }>("action", ({ action }) => runAction(action)));
@@ -81,7 +84,10 @@
           {/if}
           <WindowControls />
         </div>
-        <ContentArea />
+        <div class="work">
+          <ContentArea />
+          {#if tools.open}<ToolsPanel />{/if}
+        </div>
       </main>
     </div>
   {:else}
@@ -100,7 +106,12 @@
           </button>
         </div>
       {/if}
-      <div class="main"><ContentArea /></div>
+      <div class="main">
+        <div class="work">
+          <ContentArea />
+          {#if tools.open}<ToolsPanel />{/if}
+        </div>
+      </div>
     </div>
   {/if}
 
@@ -182,6 +193,18 @@
     display: flex;
     max-width: 760px;
     margin: 0 auto;
+  }
+  .work {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .shell.vertical.right .work {
+    flex-direction: row-reverse;
+  }
+  .shell.vertical.right .work :global(.tools) {
+    margin-left: 0;
+    margin-right: var(--k-content-margin);
   }
   .palette-backdrop {
     position: fixed;

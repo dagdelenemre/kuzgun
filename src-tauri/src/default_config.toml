@@ -141,5 +141,7 @@ shortcuts = [
 "ctrl+h" = "history.open"
 "ctrl+shift+o" = "bookmarks.open"
 "ctrl+shift+u" = "net.tor_identity"
+"ctrl+shift+e" = "tools.toggle"
+"ctrl+shift+y" = "tools.decoder"
 "ctrl+shift+i" = "devtools.open"
 "f12" = "devtools.open"
