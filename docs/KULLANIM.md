@@ -41,8 +41,9 @@ bir şey kurman gerekmez.
 2. Çalıştır, dili seç, lisansı onayla, kur. Yönetici izni gerekmez; Kuzgun kullanıcı klasörüne kurulur.
 3. Windows "Windows bilgisayarınızı korudu" derse: **Ek bilgi → Yine de çalıştır**. Nedeni [Sorun giderme](#windows-bilgisayarınızı-korudu--smartscreen-uyarısı)'de.
 
-**Güncelleme:** Kuzgun açılıştan ~20 saniye sonra yeni sürüm olup olmadığına bakar ve varsa üstte bildirir.
-**Ayarlar → Genel → Güncellemeler → Kur ve yeniden başlat** ile indirilir, imzası doğrulanır, kurulur ve Kuzgun yeniden açılır.
+**Güncelleme:** Kuzgun açılıştan birkaç saniye sonra yeni sürüm olup olmadığına bakar; varsa üstte
+"Kuzgun x.y.z hazır" şeridi çıkar. **Kur ve yeniden başlat**'a bas: indirilir, imzası doğrulanır, kurulur ve Kuzgun yeniden açılır.
+**Sonra** dersen şerit kapanır; aynı işlem Ayarlar → Genel → Güncellemeler'den de yapılır.
 Sekmelerin korunur. Elle denetlemek için aynı yerde **Şimdi denetle**. Paketler imzalıdır; imzası tutmayan güncelleme kurulmaz.
 
 **Kaldırma:** Windows Ayarlar → Uygulamalar → Kuzgun → Kaldır. Kaldırıcı "verileri de sil" seçeneği sunar (geçmiş, yer imleri,

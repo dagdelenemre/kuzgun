@@ -17,4 +17,8 @@
 !macro NSIS_HOOK_POSTINSTALL
   ExecWait '"$WINDIR\System32\ie4uinit.exe" -show'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
+  ; Görev Yöneticisi ve kısayollar simgeyi dosya yoluna göre önbelleğe alır: bu dosyaların değiştiğini bildir.
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "$INSTDIR\kuzgun.exe", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "$SMPROGRAMS\Kuzgun.lnk", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "$DESKTOP\Kuzgun.lnk", p 0)'
 !macroend

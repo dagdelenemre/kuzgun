@@ -1,4 +1,5 @@
-// Güncelleme durumu: açılışta (izin verildiyse) denetler, bulursa bildirir. Kurulum yalnızca kullanıcı onayıyla.
+// Güncelleme durumu: açılışta (izin verildiyse) denetler, bulursa üstte tek tıklık bir şerit gösterir.
+// Kurulum yalnızca kullanıcı onayıyla (şeritteki ya da Ayarlar'daki düğme).
 import { listen } from "@tauri-apps/api/event";
 import { ipc } from "./ipc";
 import { notify } from "./notify.svelte";
@@ -14,6 +15,8 @@ class Updates {
   notes = $state<string | null>(null);
   error = $state("");
   progress = $state(0);
+  /** Üstteki "yeni sürüm hazır" şeridi. */
+  bar = $state(false);
 
   async check(silent = false) {
     this.state = "checking";
@@ -24,7 +27,7 @@ class Updates {
         this.state = "available";
         this.version = r.available.version;
         this.notes = r.available.notes;
-        notify(t("update.available", { v: r.available.version }), 8000);
+        this.bar = true;
       } else {
         this.state = "none";
       }
@@ -35,6 +38,7 @@ class Updates {
   }
 
   async install() {
+    this.bar = true;
     this.state = "installing";
     this.progress = 0;
     const off = await listen<{ done: number; total: number | null }>("update-progress", (e) => {
@@ -45,6 +49,7 @@ class Updates {
     } catch (e) {
       this.error = String(e);
       this.state = "error";
+      notify(updateErrorText(this.error), 8000);
     } finally {
       off();
     }
@@ -56,7 +61,7 @@ export const updates = new Updates();
 /** Açılıştan biraz sonra sessizce denetle (sayfa yüklemeleriyle yarışmasın). */
 export function scheduleStartupCheck(cfg: Config) {
   if (!cfg.updates.auto_check || !cfg.updates.endpoint.trim()) return;
-  setTimeout(() => updates.check(true), 20000);
+  setTimeout(() => updates.check(true), 8000);
 }
 
 export function updateErrorText(err: string): string {

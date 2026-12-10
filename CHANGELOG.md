@@ -2,6 +2,18 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [0.2.4] — 2026-12-11 (beta)
+
+### Düzeltildi
+- **Varsayılan tarayıcı sorusu her açılışta çıkıyordu:** yeni Windows 11 sürümleri seçimi `UserChoiceLatest\ProgId`
+  alt anahtarında tutuyor ve eski `UserChoice` değeri önceki tarayıcıda kalabiliyor; Kuzgun artık en yeni kaydı okuyor.
+- **Görev Yöneticisi'nde eski simge:** kurulum sonunda ve her yeni sürümün ilk açılışında Windows'a Kuzgun'un dosyası ve
+  kısayollarının değiştiği bildirilir.
+
+### Değişti
+- **Tek tıkla güncelleme:** yeni sürüm bulununca üstte "Kuzgun x.y.z hazır" şeridi çıkar; **Kur ve yeniden başlat**
+  ile indirilir, imzası doğrulanır, kurulur. Ayarlar'a gitmek gerekmez. Denetim açılıştan 8 saniye sonra yapılır.
+
 ## [0.2.3] — 2026-12-11 (beta)
 
 ### Eklendi
@@ -66,6 +78,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [0.1.0]
 İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
 
+[0.2.4]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.4
 [0.2.3]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.3
 [0.2.2]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.2
 [0.2.1]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.1

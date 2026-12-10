@@ -90,12 +90,23 @@ pub fn is_registered() -> bool {
 /// https bağlantılarını Windows şu an Kuzgun'la mı açıyor?
 pub fn is_default() -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let read = |path: &str| -> Option<String> {
+        hkcu.open_subkey_with_flags(path, KEY_READ)
+            .ok()?
+            .get_value::<String, _>("ProgId")
+            .ok()
+            .filter(|p| !p.is_empty())
+    };
+    effective_progid(read).is_some_and(|p| p.eq_ignore_ascii_case(URL_PROGID))
+}
+
+/// Windows'un geçerli saydığı seçim. Yeni Windows 11 sürümleri seçimi `UserChoiceLatest\ProgId` alt anahtarında
+/// tutar; eski `UserChoice` değeri o zaman eskimiş kalabilir (ör. önceki tarayıcı). Sıra: en yeni → en eski.
+pub fn effective_progid(read: impl Fn(&str) -> Option<String>) -> Option<String> {
     let base = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https";
-    ["UserChoiceLatest", "UserChoice"].iter().any(|leaf| {
-        hkcu.open_subkey_with_flags(format!(r"{base}\{leaf}"), KEY_READ)
-            .and_then(|k| k.get_value::<String, _>("ProgId"))
-            .is_ok_and(|p| p.eq_ignore_ascii_case(URL_PROGID))
-    })
+    read(&format!(r"{base}\UserChoiceLatest\ProgId"))
+        .or_else(|| read(&format!(r"{base}\UserChoiceLatest")))
+        .or_else(|| read(&format!(r"{base}\UserChoice")))
 }
 
 fn notify_shell() {
@@ -145,6 +156,22 @@ mod tests {
     }
 
     #[test]
+    fn newest_windows_choice_wins_over_stale_legacy_value() {
+        use std::collections::HashMap;
+        let base = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https";
+        // Gerçek bir makinede görülen durum: yeni anahtar Kuzgun, eski değer hâlâ önceki tarayıcı.
+        let reg: HashMap<String, String> = [
+            (format!(r"{base}\UserChoiceLatest\ProgId"), "KuzgunURL".to_string()),
+            (format!(r"{base}\UserChoice"), "FirefoxURL-F0DC299D809B9700".to_string()),
+        ]
+        .into();
+        assert_eq!(effective_progid(|p| reg.get(p).cloned()).as_deref(), Some("KuzgunURL"));
+        // Eski Windows: yalnızca UserChoice.
+        let old: HashMap<String, String> = [(format!(r"{base}\UserChoice"), "KuzgunURL".to_string())].into();
+        assert_eq!(effective_progid(|p| old.get(p).cloned()).as_deref(), Some("KuzgunURL"));
+    }
+
+    #[test]
     fn entries_can_be_written_and_read_back() {
         // Gerçek kayıt konumlarına dokunmadan, geçici bir test anahtarına yazıp siler.
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -158,5 +185,15 @@ mod tests {
             .unwrap();
         hkcu.delete_subkey_all(&prefix).unwrap();
         assert_eq!(v, URL_PROGID);
+    }
+}
+
+#[cfg(test)]
+mod machine {
+    /// Elle çalıştırılır (cargo test -- --ignored): bu makinedeki gerçek durumu yazdırır, hiçbir şey değiştirmez.
+    #[test]
+    #[ignore]
+    fn print_this_machine_status() {
+        println!("registered={} is_default={}", super::is_registered(), super::is_default());
     }
 }

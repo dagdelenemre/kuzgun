@@ -365,6 +365,8 @@ const tr = {
   "workspace.rename_hint": "Yeniden adlandırmak için çift tıkla",
   "settings.log": "Hata günlüğü",
   "settings.log_hint": "Hata bildirirken kuzgun.log dosyasını ekle. Ziyaret ettiğin adresler günlüğe yazılmaz.",
+  "update.ready": "Kuzgun {v} hazır. Bir tıkla güncelle; sekmelerin korunur.",
+  "update.later": "Sonra",
   "memory.stats": "{live} canlı · {suspended} uyuyor · {discarded} atıldı",
 } as const;
 

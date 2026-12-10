@@ -366,6 +366,8 @@ const en: Dict = {
   "workspace.rename_hint": "Double-click to rename",
   "settings.log": "Error log",
   "settings.log_hint": "Attach kuzgun.log when reporting a bug. Visited addresses are never written to the log.",
+  "update.ready": "Kuzgun {v} is ready. Update in one click; your tabs are kept.",
+  "update.later": "Later",
   "memory.stats": "{live} live · {suspended} sleeping · {discarded} discarded",
 };
 

@@ -11,6 +11,7 @@ mod launch;
 mod logfile;
 mod net;
 mod plugins;
+mod shellicon;
 mod split;
 mod store;
 mod term;
@@ -121,6 +122,7 @@ pub fn run() {
             launch::serve(handle.clone(), pipe);
             if profile.is_none() {
                 defaultbrowser::refresh_if_registered();
+                shellicon::refresh_on_version_change(&paths.data_dir);
             }
             let (cfg, cfg_err) = config::load(&paths);
             std::fs::create_dir_all(&paths.data_dir)?;

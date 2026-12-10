@@ -12,6 +12,8 @@
   import ToolsPanel from "./components/tools/ToolsPanel.svelte";
   import TermPanel from "./components/TermPanel.svelte";
   import DefaultBrowserBar from "./components/DefaultBrowserBar.svelte";
+  import UpdateBar from "./components/UpdateBar.svelte";
+  import { updates } from "./lib/update.svelte";
   import { defaultBrowser } from "./lib/defaultbrowser.svelte";
   import { termPanel } from "./lib/term.svelte";
   import { tools } from "./lib/tools.svelte";
@@ -93,6 +95,7 @@
           {/if}
           <WindowControls />
         </div>
+        {#if updates.bar}<UpdateBar />{/if}
         {#if defaultBrowser.bar}<DefaultBrowserBar />{/if}
         <div class="work">
           <div class="stage" class:bottom={termPanel.dock === "bottom"}>
@@ -123,6 +126,7 @@
         </div>
       {/if}
       <div class="main">
+        {#if updates.bar}<UpdateBar />{/if}
         {#if defaultBrowser.bar}<DefaultBrowserBar />{/if}
         <div class="work">
           <div class="stage" class:bottom={termPanel.dock === "bottom"}>
