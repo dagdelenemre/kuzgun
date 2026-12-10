@@ -82,6 +82,17 @@ pub fn serve(app: tauri::AppHandle, pipe: String) {
 pub fn open_urls(app: &tauri::AppHandle, urls: Vec<String>) {
     use tauri::Manager;
     if let Some(w) = app.get_window("main") {
+        // Sıra önemli: önce görünür yap, sonra simge durumundan çıkar, sonra öne getir.
+        // Pencere Tauri'nin haberi olmadan gizlenmişse Tauri'nin show() çağrısı boşa gider: Windows'a doğrudan sor.
+        if let Ok(h) = w.hwnd() {
+            use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SW_SHOW, ShowWindow};
+            unsafe {
+                if !IsWindowVisible(h).as_bool() {
+                    let _ = ShowWindow(h, SW_SHOW);
+                }
+            }
+        }
+        let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
     }

@@ -42,9 +42,10 @@ fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
 
 /// Pencereyi kayıtlı hâliyle gösterir. Kayıt yoksa (ilk açılış) büyütülmüş açar.
 /// Kayıtlı konum hiçbir ekranda değilse (ör. ikinci monitör çıkarıldı) normal konum Windows'a bırakılır.
-pub fn show(hwnd: HWND, saved: Option<WinState>) {
-    let Some(mut wp) = placement(hwnd) else { return };
+/// Dönüş: pencere büyütülmüş mü açıldı.
+pub fn show(hwnd: HWND, saved: Option<WinState>) -> bool {
     let maximized = saved.is_none_or(|s| s.maximized);
+    let Some(mut wp) = placement(hwnd) else { return maximized };
     if let Some(s) = saved {
         let rc = RECT { left: s.left, top: s.top, right: s.right, bottom: s.bottom };
         if !unsafe { MonitorFromRect(&rc, MONITOR_DEFAULTTONULL) }.is_invalid() {
@@ -55,6 +56,7 @@ pub fn show(hwnd: HWND, saved: Option<WinState>) {
     unsafe {
         let _ = SetWindowPlacement(hwnd, &wp);
     }
+    maximized
 }
 
 /// Pencere taşındığında/boyutlandığında çağrılır; diske yazma `flush` ile yapılır.

@@ -113,9 +113,11 @@ pub fn run() {
             let pipe = launch::pipe_name(&paths.data_dir);
             // Aynı profilde ikinci kopya: adresleri açık olana ilet, onu öne getir ve çık.
             if !instance::acquire(&paths.data_dir) {
-                if !start_urls.is_empty() {
-                    launch::send_to_existing(&pipe, &start_urls);
-                }
+                // Adres olmasa da açık olana "kendini göster" de: penceresi bir şekilde gizlenmişse geri gelsin.
+                // Öne getirme iznini de ver (Windows yalnızca öndeki sürecin pencere öne getirmesine izin verir).
+                instance::allow_foreground();
+                launch::send_to_existing(&pipe, &start_urls);
+                std::thread::sleep(std::time::Duration::from_millis(300));
                 instance::focus_existing();
                 std::process::exit(0);
             }
@@ -158,7 +160,14 @@ pub fn run() {
                 .build()?;
             // Kayıtlı yerleşimle göster (ilk açılışta büyütülmüş); büyütülmüşken de normal konum korunur.
             let main_hwnd = win.hwnd()?;
-            windowstate::show(main_hwnd, saved);
+            let maximized = windowstate::show(main_hwnd, saved);
+            // Pencere Windows'un kendi işleviyle gösterildi; Tauri'ye de bildir. Yoksa Tauri pencereyi hâlâ gizli
+            // sanır ve sonraki bir işlemde (ör. küçültülmüşken gelen bağlantıda geri açarken) gerçekten gizler:
+            // süreç çalışır ama pencere ne ekranda ne görev çubuğunda olur.
+            let _ = win.show();
+            if maximized {
+                let _ = win.maximize();
+            }
             windowstate::update(&paths.data_dir, main_hwnd);
             let ws_dir = paths.data_dir.clone();
             apply_backdrop(&win, &cfg.appearance.backdrop);

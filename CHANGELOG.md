@@ -2,6 +2,15 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [0.2.5] — 2026-12-11 (beta)
+
+### Düzeltildi
+- **Kuzgun arka planda çalışırken penceresi kayboluyordu** (0.2.3'te gelen hata): pencere simge durumundayken bir
+  bağlantı gelince ya da uzun açık kalınca pencere ekrandan ve görev çubuğundan gidiyor, süreç arka planda kalıyordu;
+  sonraki açma denemeleri de bu görünmez kopyaya takılıyordu. Pencere hatırlama özelliği pencereyi Windows'un kendi
+  işleviyle gösterip Tauri'ye bildirmiyordu; Tauri pencereyi gizli sanıp gerçekten gizliyordu. Artık bildiriliyor.
+- Kuzgun açıkken yeniden açılınca (bağlantısız da) açık pencere her durumda görünür olur ve öne gelir.
+
 ## [0.2.4] — 2026-12-11 (beta)
 
 ### Düzeltildi
@@ -78,6 +87,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [0.1.0]
 İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
 
+[0.2.5]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.5
 [0.2.4]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.4
 [0.2.3]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.3
 [0.2.2]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.2

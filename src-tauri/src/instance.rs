@@ -71,6 +71,14 @@ unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> BOOL {
     }
 }
 
+/// Açık olan kopyanın kendi penceresini öne getirebilmesine izin verir.
+pub fn allow_foreground() {
+    use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
 /// Aynı programın açık penceresini öne getirir.
 pub fn focus_existing() {
     let Some(exe) = std::env::current_exe().ok().map(|p| p.to_string_lossy().to_lowercase()) else { return };
