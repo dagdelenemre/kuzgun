@@ -2,6 +2,14 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Değişti
+- Kuzgun ilk açılışta **büyütülmüş (tam ekran pencere)** açılır; sonra son bırakılan hâli hatırlar (büyütülmüş ya da
+  boyut + konum). Büyütülmüşken bile "geri al" son normal boyuta döner; kayıtlı konum artık bağlı olmayan bir ekrandaysa yok sayılır.
+- Kurulum/güncelleme sonrası Windows simge önbelleği yenilenir (logo değişince kısayollar eski simgede kalmaz).
+- Bağımlılıklar: base64 0.23, rand 0.10, TypeScript 6; Dependabot küçük güncellemeleri gruplar.
+
 ## [0.2.2] — 2026-12-10 (beta)
 
 ### Eklendi

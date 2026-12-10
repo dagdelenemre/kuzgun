@@ -17,6 +17,7 @@ mod tools;
 mod updater;
 mod userscripts;
 mod webview;
+mod windowstate;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -140,13 +141,21 @@ pub fn run() {
             }
             keys::set_bindings(cfg.keybindings.iter());
 
+            // İlk açılış büyütülmüş; sonra son bırakılan hâl (büyütülmüş ya da boyut + konum).
+            let saved = windowstate::load(&paths.data_dir);
             let win = tauri::window::WindowBuilder::new(app, "main")
                 .title("Kuzgun")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(560.0, 360.0)
                 .decorations(false)
                 .transparent(true)
+                .visible(false)
                 .build()?;
+            // Kayıtlı yerleşimle göster (ilk açılışta büyütülmüş); büyütülmüşken de normal konum korunur.
+            let main_hwnd = win.hwnd()?;
+            windowstate::show(main_hwnd, saved);
+            windowstate::update(&paths.data_dir, main_hwnd);
+            let ws_dir = paths.data_dir.clone();
             apply_backdrop(&win, &cfg.appearance.backdrop);
 
             let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
@@ -173,10 +182,19 @@ pub fn run() {
 
             let wh = handle.clone();
             let w2 = win.clone();
+            let w3 = win.clone();
             win.on_window_event(move |e| match e {
-                WindowEvent::Moved(_) => browser::dispatch(&wh, |b| b.on_window_moved()),
+                WindowEvent::Moved(_) => {
+                    if let Ok(h) = w3.hwnd() {
+                        windowstate::update(&ws_dir, h);
+                    }
+                    browser::dispatch(&wh, |b| b.on_window_moved())
+                }
                 WindowEvent::Focused(true) => browser::dispatch(&wh, |b| b.on_window_focused()),
                 WindowEvent::Resized(_) => {
+                    if let Ok(h) = w3.hwnd() {
+                        windowstate::update(&ws_dir, h);
+                    }
                     let min = w2.is_minimized().unwrap_or(false);
                     browser::dispatch(&wh, move |b| b.on_window_resized(min));
                 }
@@ -189,6 +207,7 @@ pub fn run() {
                 loop {
                     std::thread::sleep(Duration::from_secs(10));
                     browser::dispatch(&th, |b| b.tick());
+                    windowstate::flush();
                     // Şifreli depo: değişiklik varsa diske yaz (ana iş parçacığını meşgul etmeden).
                     if let Err(e) = th.state::<store::Store>().persist_if_dirty() {
                         eprintln!("[kuzgun] veri kaydedilemedi: {e}");
@@ -289,6 +308,7 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            windowstate::flush();
             browser::with(|b| b.shutdown());
             let _ = app.state::<store::Store>().persist_if_dirty();
         }

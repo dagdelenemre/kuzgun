@@ -86,6 +86,8 @@ Varsayılan olduktan sonra: e-postadaki, Discord'daki, başka programlardaki ba�
   **terminal** düğmesi (Kali paneli), **ayarlar** (⚙).
 - **Yatay sekme modu:** sekmeler üstte, adres çubuğu altında bir araç çubuğunda. `Ctrl+K` → "Dikey / yatay sekmeler".
 - `Ctrl+B` kenar çubuğunu gizler/gösterir (tam ekran okuma).
+- **Pencere:** Kuzgun ilk açılışta ekranı kaplayan büyütülmüş pencereyle açılır; sonra kapattığın hâli hatırlar
+  (büyütülmüş ya da son boyut ve konum).
 
 ## 4. Sekmeler
 
