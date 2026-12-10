@@ -10,6 +10,7 @@ export const ipc = {
   updateInstall: () => invoke<void>("update_install"),
   defaultBrowserStatus: () => invoke<{ registered: boolean; is_default: boolean }>("default_browser_status"),
   defaultBrowserMake: () => invoke<void>("default_browser_make"),
+  openLogDir: () => invoke<void>("open_log_dir"),
   termOpen: (kind: string, cols: number, rows: number, workspace: string | null) =>
     invoke<{ id: number; net: string | null }>("term_open", { kind, cols, rows, workspace }),
   kaliNetStatus: () => invoke<boolean>("kali_net_status"),

@@ -695,15 +695,23 @@ impl Browser {
         };
         let env = env.clone();
         let seed = self.fp_seed(&ws);
-        let tab = self.tabs.get_mut(&id).expect("sekme var");
+        let tor = self.mode_of(&ws) == crate::net::Mode::Tor;
+        let url = self.tabs[&id].info.url.clone();
         match webview::setup(&self.app, id, controller, &env, &ws, &self.config, seed) {
             Ok(view) => {
+                let tab = self.tabs.get_mut(&id).expect("sekme var");
+                let is_popup = popup.is_some();
                 match popup {
                     // Açılır pencere: WebView2 kendisi gezinir, açan sayfayla bağlantı (window.opener) korunur.
                     Some(p) => p.complete(Some(&view.core)),
-                    None => view.navigate(&tab.info.url.clone()),
+                    // Tor: kimlik koruması ilk istekten önce uygulanmalı; gezinme onlardan sonra başlar.
+                    None if tor => {}
+                    None => view.navigate(&url),
                 }
                 tab.view = Some(view);
+                if tor {
+                    self.apply_tor_privacy(id, true, (!is_popup).then_some(url));
+                }
                 if let Some(sub) = self.cdp_subs.get(&id).cloned() {
                     self.apply_cdp_sub(id, &sub);
                 }
@@ -1384,6 +1392,7 @@ impl Browser {
         let m = self.mode_of(id);
         crate::net::get().set_mode(id, m);
         self.recycle_env_if_needed(id);
+        self.refresh_tor_privacy(id);
         self.dirty = true;
         let _ = self.app.emit("workspaces-changed", &self.workspaces);
     }
@@ -1498,6 +1507,46 @@ impl Browser {
         match self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
             Some(v) => v.cdp_call(method, params, done),
             None => done(Err("sekme yüklü değil".into())),
+        }
+    }
+
+    /// Tor kimlik korumasını (saat dilimi, dil, tarayıcı kimliği) sekmeye uygular ya da kaldırır.
+    /// `then_navigate` verilirse komutlar tamamlanınca o adrese gidilir.
+    pub fn apply_tor_privacy(&mut self, id: u64, on: bool, then_navigate: Option<String>) {
+        let Some(view) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) else { return };
+        let ua = view.user_agent().unwrap_or_default();
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        let cmds = crate::torprivacy::commands(on, &ua, cores);
+        let last = cmds.len().saturating_sub(1);
+        for (i, (method, params)) in cmds.into_iter().enumerate() {
+            let app = self.app.clone();
+            let nav = if i == last { then_navigate.clone() } else { None };
+            view.cdp_call(
+                method,
+                &params,
+                Box::new(move |r| {
+                    if let Err(e) = r {
+                        eprintln!("[kuzgun] Tor gizlilik ayarı uygulanamadı ({method}): {e}");
+                    }
+                    if let Some(url) = nav {
+                        dispatch(&app, move |b| {
+                            if let Some(v) = b.tabs.get(&id).and_then(|t| t.view.as_ref()) {
+                                v.navigate(&url);
+                            }
+                        });
+                    }
+                }),
+            );
+        }
+    }
+
+    /// Alanın modu değişince yüklü sekmelerine Tor kimlik korumasını uygula ya da kaldır.
+    fn refresh_tor_privacy(&mut self, ws: &str) {
+        let on = self.mode_of(ws) == crate::net::Mode::Tor;
+        let ids: Vec<u64> =
+            self.tabs.values().filter(|t| t.info.workspace == ws && t.view.is_some()).map(|t| t.info.id).collect();
+        for id in ids {
+            self.apply_tor_privacy(id, on, None);
         }
     }
 
@@ -1632,6 +1681,7 @@ impl Browser {
             let ids: Vec<String> = self.workspaces.iter().map(|w| w.id.clone()).collect();
             for ws in ids {
                 self.recycle_env_if_needed(&ws);
+                self.refresh_tor_privacy(&ws);
             }
         }
         self.apply_host_layout();

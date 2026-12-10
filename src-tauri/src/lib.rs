@@ -8,12 +8,14 @@ mod ext;
 mod instance;
 mod keys;
 mod launch;
+mod logfile;
 mod net;
 mod plugins;
 mod split;
 mod store;
 mod term;
 mod tools;
+mod torprivacy;
 mod updater;
 mod userscripts;
 mod webview;
@@ -104,6 +106,7 @@ pub fn run() {
                     data_dir: app.path().app_local_data_dir()?,
                 },
             };
+            logfile::init(&paths.data_dir);
             // Windows'tan gelen adresler (varsayılan tarayıcıyken tıklanan bağlantılar, .html dosyaları).
             let start_urls = launch::urls_from_args(std::env::args().skip(1));
             let pipe = launch::pipe_name(&paths.data_dir);
@@ -224,6 +227,7 @@ pub fn run() {
             term::kali_status,
             term::kali_net_status,
             term::kali_enable_mirrored,
+            logfile::open_log_dir,
             defaultbrowser::default_browser_status,
             defaultbrowser::default_browser_make,
             updater::update_check,

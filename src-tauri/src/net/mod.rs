@@ -285,7 +285,11 @@ impl Net {
         let mut upstream = match upstream {
             Ok(u) => u,
             Err(e) => {
-                eprintln!("[kuzgun] {mode:?} bağlantısı başarısız ({host}:{port}): {e}");
+                // Günlüğe site adı yazılmaz (gizlilik): hata metninden de çıkarılır.
+                eprintln!(
+                    "[kuzgun] {mode:?} bağlantısı başarısız (port {port}): {}",
+                    e.replace(host.as_str(), "<site>")
+                );
                 self.report_error(ws, mode, &e);
                 let _ = match &front {
                     // 0x04: ana makineye ulaşılamıyor

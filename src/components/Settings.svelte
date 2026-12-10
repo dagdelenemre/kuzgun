@@ -126,6 +126,7 @@
     <span class="fill"></span>
     <button class="file" onclick={() => ipc.openConfigFile()}><Icon name="code" size={13} /> config.toml</button>
     <button class="file" onclick={() => ipc.openDataDir()}><Icon name="folder" size={13} /> {t("settings.data_dir")}</button>
+    <button class="file" title={t("settings.log_hint")} onclick={() => ipc.openLogDir()}><Icon name="script" size={13} /> {t("settings.log")}</button>
   </nav>
 
   <main>

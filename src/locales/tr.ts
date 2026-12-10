@@ -363,6 +363,8 @@ const tr = {
   "db.ask_toggle": "Varsayılan değilsem açılışta sor",
   "workspace.color": "Çalışma alanının rengini değiştir",
   "workspace.rename_hint": "Yeniden adlandırmak için çift tıkla",
+  "settings.log": "Hata günlüğü",
+  "settings.log_hint": "Hata bildirirken kuzgun.log dosyasını ekle. Ziyaret ettiğin adresler günlüğe yazılmaz.",
   "memory.stats": "{live} canlı · {suspended} uyuyor · {discarded} atıldı",
 } as const;
 

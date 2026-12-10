@@ -647,7 +647,7 @@ impl View {
     pub fn navigate(&self, url: &str) {
         unsafe {
             if let Err(e) = self.core.Navigate(&HSTRING::from(url)) {
-                eprintln!("[kuzgun] gezinme başarısız ({url}): {e}");
+                eprintln!("[kuzgun] gezinme başarısız: {e}");
             }
         }
     }
@@ -753,6 +753,18 @@ impl View {
         }));
         unsafe {
             let _ = self.core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, &stream, &handler);
+        }
+    }
+
+    /// Sayfanın gerçek kullanıcı ajanı (WebView2 ayarlarından).
+    pub fn user_agent(&self) -> Option<String> {
+        unsafe {
+            let s2 = self.core.Settings().ok()?.cast::<ICoreWebView2Settings2>().ok()?;
+            let mut p = windows::core::PWSTR::null();
+            s2.UserAgent(&mut p).ok()?;
+            let ua = p.to_string().ok();
+            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+            ua
         }
     }
 

@@ -44,6 +44,13 @@ Anti-DPI / proxy · dahili reklam engelleyici · Chrome eklentileri · DoH · pa
 geliştirici/siber araçları (CDP denetçi, istek tekrarlayıcı, çerez düzenleyici, kod çözücü) · sayfanın yanına yapışan Kali (WSL2) terminali ·
 CSS temaları ve JS modül API'si · `config.toml` ile her şey.
 
+<p align="center">
+  <img src="docs/screenshots/1-ana.png" width="49%" alt="Dikey sekmeler, çalışma alanları ve ağ rozeti">
+  <img src="docs/screenshots/2-araclar.png" width="49%" alt="Siber araçlar paneli: sekmenin tüm ağ istekleri">
+  <img src="docs/screenshots/3-kali.png" width="49%" alt="Sayfanın altına yapışan terminal paneli ve araç menüsü">
+  <img src="docs/screenshots/4-ayarlar.png" width="49%" alt="Görsel ayarlar sayfası">
+</p>
+
 ## Çalıştırma
 Gereksinimler: Rust 1.92+ (Tor istemcisi Arti için), Node 22+, pnpm, WebView2 Runtime (Windows 11'de hazır gelir).
 

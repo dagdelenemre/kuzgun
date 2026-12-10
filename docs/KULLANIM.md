@@ -186,7 +186,12 @@ sürer (rozet yüzdeyle gösterir).
 - `Ctrl+Shift+U`: **yeni kimlik** (yeni devre, yeni çıkış IP'si).
 - Her çalışma alanı ayrı devre kullanır; alanlar Tor'da birbirine bağlanamaz.
 - **Yavaşlık normaldir:** trafik dünyanın üç farklı yerindeki sunucudan geçer.
-- **Sınır:** IP adresini gizler ama Tor Browser'ın anonimliğini vermez (Chromium parmak izi tek tipleştirilemez). Hayati anonimlik gerekiyorsa Tor Browser kullan.
+- **Kimlik koruması:** Tor alanındaki sekmelerde saat dilimi UTC, dil `en-US`, işlemci çekirdeği 4 görünür ve tarayıcı
+  kendini sıradan Edge olarak tanıtır (Tor Browser'ın yaptığı gibi). Böylece siteler saat diliminden ya da dilinden
+  nerede olduğunu çıkaramaz. Alan Tor'dan çıkınca normal değerler geri gelir.
+- **Sınır:** IP adresini ve konumunu gizler ama Tor Browser'ın anonimliğini vermez: ekran boyutu ve Chromium'a özgü
+  bazı özellikler hâlâ ayırt edici olabilir. Hayati anonimlik gerekiyorsa Tor Browser kullan.
+- Kuzgun'un kendi güncelleme denetimi ve engelleme listesi indirmeleri Tor'dan değil doğrudan gider (gezintinle ilgisi yoktur).
 
 ### WireGuard
 Kendi VPN'in ya da bir VPN sağlayıcısının WireGuard yapılandırması ile tünel. Ayarlar → Ağ → WireGuard yapılandırması: `.conf`
@@ -480,6 +485,9 @@ Adres çubuğundaki kalkandan engelleyiciyi o sitede kapat. Hâlâ bozuksa Ayarl
 ### Kali kurulumu takıldı / "WSL kurulu değil"
 WSL ilk kez etkinleşiyorsa yeniden başlatma gerekir. Sonra paneli açıp tekrar **Kali'yi kur**. BIOS'ta sanallaştırma (VT-x/AMD-V)
 kapalıysa WSL2 çalışmaz; PowerShell'de `wsl --status` nedenini söyler.
+
+### Hata bildirirken
+Ayarlar → **Hata günlüğü** klasörü açar; `kuzgun.log` dosyasını issue'ya ekle. Günlüğe ziyaret ettiğin adresler yazılmaz.
 
 ### Kuzgun açılmıyor / beyaz ekran
 WebView2 Runtime bozuk ya da eksik olabilir: [Microsoft'tan yeniden kur](https://developer.microsoft.com/microsoft-edge/webview2/).

@@ -364,6 +364,8 @@ const en: Dict = {
   "db.ask_toggle": "Ask on startup if I'm not the default",
   "workspace.color": "Change workspace color",
   "workspace.rename_hint": "Double-click to rename",
+  "settings.log": "Error log",
+  "settings.log_hint": "Attach kuzgun.log when reporting a bug. Visited addresses are never written to the log.",
   "memory.stats": "{live} live · {suspended} sleeping · {discarded} discarded",
 };
 

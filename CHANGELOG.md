@@ -2,12 +2,20 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
-## [Yayımlanmadı]
+## [0.2.3] — 2026-12-11 (beta)
+
+### Eklendi
+- **Tor kimlik koruması:** Tor modundaki alanlarda saat dilimi UTC, dil en-US, işlemci çekirdeği 4 olarak görünür;
+  tarayıcı kimliğindeki "WebView2" izi silinir (sıradan Edge görünür). Ayarlar ilk istekten önce uygulanır,
+  alan Tor'dan çıkınca geri alınır. Önceden Tor'dayken site saat diliminden ve dilden Türkiye'de olduğunu görebiliyordu.
+- **Hata günlüğü:** `logs\kuzgun.log` (Ayarlar → Hata günlüğü). Ziyaret edilen adresler günlüğe yazılmaz.
+- README'ye ekran görüntüleri.
 
 ### Değişti
 - Kuzgun ilk açılışta **büyütülmüş (tam ekran pencere)** açılır; sonra son bırakılan hâli hatırlar (büyütülmüş ya da
   boyut + konum). Büyütülmüşken bile "geri al" son normal boyuta döner; kayıtlı konum artık bağlı olmayan bir ekrandaysa yok sayılır.
 - Kurulum/güncelleme sonrası Windows simge önbelleği yenilenir (logo değişince kısayollar eski simgede kalmaz).
+- Çok çalışma alanı varken kenar çubuğunun alt şeridi sığmıyorsa ağ rozeti ve düğmeler alt satıra geçer (rozet artık kesilmez).
 - Bağımlılıklar: base64 0.23, rand 0.10, TypeScript 6; Dependabot küçük güncellemeleri gruplar.
 
 ## [0.2.2] — 2026-12-10 (beta)
@@ -58,6 +66,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [0.1.0]
 İlk geliştirme sürümü (yayımlanmadı): çekirdek tarayıcı, ağ ve gizlilik katmanı, siber araçlar, güç özellikleri.
 
+[0.2.3]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.3
 [0.2.2]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.2
 [0.2.1]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.1
 [0.2.0]: https://github.com/dagdelenemre/kuzgun/releases/tag/v0.2.0

@@ -72,14 +72,15 @@
 
   <div class="bottom">
     <WorkspaceBar />
-    <span class="spacer"></span>
-    <NetBadge />
-    <button class="icon-btn" title={`${t("kali.open")} (Ctrl+Shift+K)`} onclick={() => runAction("kali.open")}>
-      <Icon name="terminal" />
-    </button>
-    <button class="icon-btn" title={t("settings.open")} onclick={() => runAction("settings.open")}>
-      <Icon name="settings" />
-    </button>
+    <div class="actions">
+      <NetBadge />
+      <button class="icon-btn" title={`${t("kali.open")} (Ctrl+Shift+K)`} onclick={() => runAction("kali.open")}>
+        <Icon name="terminal" />
+      </button>
+      <button class="icon-btn" title={t("settings.open")} onclick={() => runAction("settings.open")}>
+        <Icon name="settings" />
+      </button>
+    </div>
   </div>
 </aside>
 
@@ -174,6 +175,15 @@
   .bottom {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
+  }
+  /* Çok çalışma alanı varken rozet ezilmesin: sığmazsa rozet ve düğmeler birlikte alt satıra, sağa geçer. */
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    margin-left: auto;
   }
 </style>
