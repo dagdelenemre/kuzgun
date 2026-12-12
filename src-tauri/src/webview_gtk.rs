@@ -32,6 +32,24 @@ use webkit2gtk::SettingsExt as _;
 
 const FINGERPRINT_JS: &str = include_str!("fingerprint.js");
 
+/// Tor alanlarında gösterilen kimlik. Motor WebKit olduğu için en tutarlı kalabalık Mac'teki Safari'dir: Chrome ya da
+/// Firefox gibi görünmeye çalışmak, motor farkından (CSS/JS özellikleri) kolayca yakalanırdı. macOS sürümü Safari'de
+/// 10_15_7'de dondurulmuştur; Safari sürümü yeni bir Safari çıktıkça güncellenmeli.
+pub const TOR_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
+
+/// navigator.platform'u kimlikle aynı yapar (WebKitGTK sistemi söyler: "Linux x86_64"). Her çerçevede, sayfa
+/// betiklerinden önce çalışır. Sınır: Web Worker'lara betik enjekte edilemez, oradaki navigator.platform değişmez.
+const TOR_IDENTITY_JS: &str = r#"(() => {
+  const set = (proto, prop, value) => {
+    try {
+      const d = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!d || !d.get) return;
+      Object.defineProperty(proto, prop, { ...d, get: { [d.get.name]() { return value; } }[d.get.name] });
+    } catch (_) {}
+  };
+  set(Navigator.prototype, "platform", "MacIntel");
+})();"#;
+
 // ─────────────────────────────── ortak arayüz ───────────────────────────────
 
 /// Çalışma alanının tarayıcı ortamı.
@@ -40,6 +58,8 @@ pub struct Env {
     ctx: WebContext,
     /// Bu ortamda WebRTC açık olabilir mi (yalnızca proxy'siz doğrudan modda).
     webrtc: bool,
+    /// Tor alanı: tarayıcı kimliği ve platform gizlenir.
+    tor: bool,
 }
 
 pub type Controller = WebView;
@@ -204,7 +224,7 @@ pub fn create_environment(dir: &Path, lang: &str, ws: String, spec: &browser::En
     } else {
         ctx.set_favicon_database_directory(Some(&dir.join("favicons").to_string_lossy()));
     }
-    let env = Env { ctx, webrtc: spec.native && !spec.tor };
+    let env = Env { ctx, webrtc: spec.native && !spec.tor, tor: spec.tor };
     glib::idle_add_local_once(move || browser::post(move |b| b.on_env_ready(ws, Ok(env))));
 }
 
@@ -219,6 +239,10 @@ fn new_settings(env: &Env) -> Settings {
     s.set_enable_back_forward_navigation_gestures(true);
     s.set_enable_smooth_scrolling(true);
     s.set_enable_fullscreen(true);
+    if env.tor {
+        // HTTP başlığındaki User-Agent ve navigator.userAgent / appVersion birlikte değişir.
+        s.set_user_agent(Some(TOR_USER_AGENT));
+    }
     s
 }
 
@@ -599,7 +623,10 @@ pub fn setup(
             &[],
         )
     });
-    let view = View { web, visible: false, fp };
+    let tor = env.tor.then(|| {
+        UserScript::new(TOR_IDENTITY_JS, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[])
+    });
+    let view = View { web, visible: false, fp, tor };
     view.apply_userscripts(&crate::userscripts::build_scripts());
     view.apply_settings(cfg);
     Ok(view)
@@ -666,6 +693,8 @@ pub struct View {
     pub web: WebView,
     pub visible: bool,
     fp: Option<UserScript>,
+    /// Tor alanında platform gizleme betiği.
+    tor: Option<UserScript>,
 }
 
 impl View {
@@ -779,6 +808,9 @@ impl View {
     pub fn apply_userscripts(&self, scripts: &[String]) {
         let Some(ucm) = self.web.user_content_manager() else { return };
         ucm.remove_all_scripts();
+        if let Some(tor) = &self.tor {
+            ucm.add_script(tor);
+        }
         if let Some(fp) = &self.fp {
             ucm.add_script(fp);
         }
@@ -832,6 +864,13 @@ impl Drop for View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tor_identity_is_consistent_safari_on_mac() {
+        assert!(TOR_USER_AGENT.contains("Macintosh") && TOR_USER_AGENT.contains("Safari/605.1.15"));
+        assert!(!TOR_USER_AGENT.contains("Linux") && !TOR_USER_AGENT.contains("Chrome"));
+        assert!(TOR_IDENTITY_JS.contains("\"MacIntel\""), "platform kimlikteki Mac ile uyuşmalı");
+    }
 
     #[test]
     fn languages_hide_locale_in_tor() {

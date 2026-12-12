@@ -44,7 +44,8 @@ güncellenir; deb/rpm kurulumları güncellenirken yönetici parolası sorulur.
 
 Windows'takiyle aynı olanlar: sekmeler, çalışma alanları, bölünmüş görünüm, alan başına Tor / Anti-DPI / WireGuard / proxy,
 DoH, reklam engelleyici, parmak izi gürültüsü, şifreli yerel veri, istek tekrarlayıcı, kod çözücü, kullanıcı betikleri,
-temalar. Tor modunda saat dilimi UTC'ye, dil `en-US`'ye çekilir. Terminal paneli WSL yerine sistemin kendi kabuğunu açar.
+temalar. Tor modunda saat dilimi UTC'ye, dil `en-US`'ye çekilir; tarayıcı kimliği ve `navigator.platform` Mac'teki
+Safari gibi görünür (motor WebKit olduğu için en tutarlı kalabalık bu). Terminal paneli WSL yerine sistemin kendi kabuğunu açar.
 
 **Araçlar kurulumla gelir:** deb ve rpm paketleri terminal panelindeki araçları (nmap, sqlmap, ffuf, gobuster, nikto,
 hydra, john, hashcat, proxychains…) önerilen paket olarak kurar; dağıtımda bulunmayanlar atlanır, Kali'de hepsi bulunur.
@@ -53,7 +54,8 @@ paneli eksik araçları gösterir ve **Araçları kur** ile apt / dnf / pacman /
 
 WebKitGTK'nin sunmadığı için Linux'ta **olmayanlar**: Chrome eklentileri, araç panelindeki Ağ ve Depolama sekmeleri
 (Chromium DevTools protokolü), istek başlığı kuralları, pencere efektleri (Mica), sekme uyutma (arka plandaki sekmeler süre
-dolunca bellekten atılır) ve engellenen istek sayacı. Tor modunda tarayıcı kimliği (user agent) "Linux" olarak kalır.
+dolunca bellekten atılır) ve engellenen istek sayacı. Tor modundaki kimlik gizleme Tor Browser düzeyinde değildir:
+Web Worker içindeki `navigator.platform`, yazı tipleri ve WebGL bilgisi Linux'u gösterebilir. Gerçek anonimlik için Tor Browser.
 Görüntülü ve sesli arama (WebRTC), dağıtımın WebKitGTK paketi WebRTC ile derlendiyse ve yalnızca Doğrudan modda çalışır;
 proxy'li modlarda IP sızmasın diye kapalıdır. Geçici alanların çerez ve önbelleği Linux'ta hiç diske yazılmaz.
 Yerel veri şifrelemesinin anahtarı profil klasöründe 0600 izinli bir dosyadadır: başka kullanıcılara karşı korur, disk
@@ -246,7 +248,8 @@ people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is avail
 
 **Linux (beta):** `.deb`, `.rpm` and `.AppImage` builds run the same UI and network stack on WebKitGTK. Not available on
 Linux because WebKitGTK lacks them: Chrome extensions, the CDP-based Network/Storage tools, header rules, window effects
-and tab suspension. In Tor mode the timezone is UTC and the language `en-US`; the user agent still says Linux.
+and tab suspension. In Tor mode the timezone is UTC, the language `en-US`, and the user agent and `navigator.platform`
+look like Safari on macOS; Web Workers, fonts and WebGL can still reveal Linux, so use Tor Browser for real anonymity.
 
 Build from source: `pnpm install` then `pnpm tauri dev` (Rust 1.92+, Node 22+, pnpm; on Linux also `libwebkit2gtk-4.1-dev`). Contributions are welcome in English
 or Turkish: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
