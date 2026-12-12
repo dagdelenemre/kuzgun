@@ -4,6 +4,7 @@
   import { ipc } from "../lib/ipc";
   import { app } from "../lib/store.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { isLinux } from "../lib/platform";
   import type { ExtInfo } from "../lib/types";
 
   let list = $state<ExtInfo[]>([]);
@@ -46,6 +47,9 @@
   }
 </script>
 
+{#if isLinux}
+  <p class="linux-note">{t("linux.no_extensions")}</p>
+{:else}
 <h3>{t("settings.s.extensions")}</h3>
 <p class="note">{t("ext.note")}</p>
 
@@ -73,8 +77,14 @@
 {:else}
   <p class="empty">{t("ext.none")}</p>
 {/each}
+{/if}
 
 <style>
+  .linux-note {
+    padding: 14px;
+    opacity: 0.75;
+    line-height: 1.5;
+  }
   .note {
     color: var(--k-text-dim);
     font-size: 0.9em;

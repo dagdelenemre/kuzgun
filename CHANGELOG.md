@@ -2,6 +2,14 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Eklendi
+- **Linux sürümü (beta):** WebKitGTK motoruyla deb, rpm ve AppImage paketleri. Sekmeler, çalışma alanları, bölünmüş
+  görünüm, alan başına Tor / Anti-DPI / WireGuard / proxy, reklam engelleyici (WebKit içerik engelleyici kuralları),
+  şifreli yerel veri ve terminal paneli (sistemin kendi kabuğu) Linux'ta da çalışır. Tor modunda saat dilimi ve dil
+  motor düzeyinde gizlenir. Chrome eklentileri, CDP araçları, başlık kuralları ve pencere efektleri Linux'ta yoktur.
+
 ## [0.2.5] — 2026-12-11 (beta)
 
 ### Düzeltildi

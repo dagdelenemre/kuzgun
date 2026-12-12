@@ -1,4 +1,6 @@
-//! Gömülü terminal (Windows ConPTY) ve WSL/Kali durumu.
+//! Gömülü terminal (Windows ConPTY ya da Linux pty) ve WSL/Kali durumu.
+//!
+//! Linux'ta "kali" terminali sistemin kendi kabuğudur (WSL gerekmez); "kali-root" sudo ile açılır.
 //!
 //! Yalnızca kabuk çağırabilir (web sayfaları IPC'ye erişemez). Çalıştırılabilecek programlar sabit bir listeden
 //! seçilir: kabuktan keyfi bir komut satırı gelmez.
@@ -8,13 +10,50 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Emitter};
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const KALI_DISTRO: &str = "kali-linux";
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Kullanıcının ev klasörü.
+fn home() -> Option<std::ffi::OsString> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+}
+
+/// Linux: kullanıcının giriş kabuğu.
+#[cfg(not(windows))]
+fn login_shell() -> String {
+    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/bash".into())
+}
+
+#[cfg(not(windows))]
+fn command_for(kind: &str) -> R<CommandBuilder> {
+    let mut c = match kind {
+        "kali" => {
+            let mut c = CommandBuilder::new(login_shell());
+            c.arg("-l");
+            c
+        }
+        "kali-root" => {
+            let mut c = CommandBuilder::new("sudo");
+            c.arg("-i");
+            c
+        }
+        other => return Err(format!("bilinmeyen terminal türü: {other}")),
+    };
+    if let Some(h) = home() {
+        c.cwd(h);
+    }
+    c.env("TERM", "xterm-256color");
+    c.env("COLORTERM", "truecolor");
+    Ok(c)
+}
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
@@ -27,6 +66,7 @@ static NEXT: AtomicU32 = AtomicU32::new(1);
 
 type R<T> = Result<T, String>;
 
+#[cfg(windows)]
 fn command_for(kind: &str) -> R<CommandBuilder> {
     let mut c = match kind {
         "kali" => {
@@ -53,7 +93,7 @@ fn command_for(kind: &str) -> R<CommandBuilder> {
         "cmd" => CommandBuilder::new("cmd.exe"),
         other => return Err(format!("bilinmeyen terminal türü: {other}")),
     };
-    if let Some(home) = std::env::var_os("USERPROFILE") {
+    if let Some(home) = home() {
         c.cwd(home);
     }
     c.env("TERM", "xterm-256color");
@@ -68,7 +108,8 @@ struct Route {
     conf_wsl_path: String,
 }
 
-/// Windows yolunu WSL yoluna çevirir: C:\\Users\\x → /mnt/c/Users/x
+/// Windows yolunu WSL yoluna çevirir: C:\\Users\\x → /mnt/c/Users/x (Linux'ta yol olduğu gibi kalır).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn to_wsl_path(p: &std::path::Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
     match s.split_once(":/") {
@@ -93,17 +134,30 @@ fn route_for(app: &AppHandle, ws: String) -> R<Route> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let conf = dir.join(format!("proxychains-{port}.conf"));
     std::fs::write(&conf, proxychains_conf(port)).map_err(|e| e.to_string())?;
-    Ok(Route { port, mode, conf_wsl_path: to_wsl_path(&conf) })
+    let conf_path = if cfg!(windows) { to_wsl_path(&conf) } else { conf.to_string_lossy().into_owned() };
+    Ok(Route { port, mode, conf_wsl_path: conf_path })
 }
 
 /// Kuzgun ağından geçen Kali kabuğu: proxy ortam değişkenleri + proxychains ayarı, sonra kullanıcının kendi kabuğu.
 fn routed_kali(root: bool, r: &Route) -> CommandBuilder {
-    let mut c = CommandBuilder::new("wsl.exe");
-    c.args(["-d", KALI_DISTRO]);
-    if root {
-        c.args(["-u", "root"]);
-    }
-    c.args(["--cd", "~", "--exec", "env"]);
+    #[cfg(windows)]
+    let mut c = {
+        let mut c = CommandBuilder::new("wsl.exe");
+        c.args(["-d", KALI_DISTRO]);
+        if root {
+            c.args(["-u", "root"]);
+        }
+        c.args(["--cd", "~", "--exec", "env"]);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut c = if root {
+        let mut c = CommandBuilder::new("sudo");
+        c.arg("env");
+        c
+    } else {
+        CommandBuilder::new("env")
+    };
     let http = format!("http://127.0.0.1:{}", r.port);
     let socks = format!("socks5h://127.0.0.1:{}", r.port);
     for (k, v) in [
@@ -144,7 +198,7 @@ pub fn term_open(app: AppHandle, kind: String, cols: u16, rows: u16, workspace: 
     let (cmd, net) = if routed {
         let r = route_for(&app, workspace.unwrap())?;
         let mut c = routed_kali(kind == "kali-root", &r);
-        if let Some(home) = std::env::var_os("USERPROFILE") {
+        if let Some(home) = home() {
             c.cwd(home);
         }
         c.env("TERM", "xterm-256color");
@@ -205,6 +259,70 @@ pub fn term_close(id: u32) -> R<()> {
     Ok(())
 }
 
+/// Linux araç setinin denetlenen programları (terminal panelindeki araç menüsüyle aynı).
+#[cfg_attr(windows, allow(dead_code))]
+const LINUX_TOOLS: &[&str] = &[
+    "nmap",
+    "whois",
+    "dig",
+    "whatweb",
+    "sslscan",
+    "curl",
+    "nikto",
+    "gobuster",
+    "ffuf",
+    "sqlmap",
+    "wafw00f",
+    "hashid",
+    "john",
+    "hashcat",
+    "hydra",
+    "nc",
+    "proxychains4",
+];
+
+/// PATH'te bu adda çalıştırılabilir dosya var mı?
+#[cfg_attr(windows, allow(dead_code))]
+fn in_path(name: &str, path: &std::ffi::OsStr) -> bool {
+    std::env::split_paths(path).any(|d| d.join(name).is_file())
+}
+
+#[derive(Serialize)]
+pub struct ToolsStatus {
+    /// Kurulu olmayan araçlar (Windows'ta araçlar Kali'de olduğu için hep boş).
+    pub missing: Vec<String>,
+    /// Kurulum betiğinin yolu (yalnızca Linux).
+    pub script: Option<String>,
+}
+
+/// Linux: eksik araçları bildirir ve araç kurulum betiğini veri klasörüne yazar.
+#[tauri::command]
+pub fn tools_status(app: AppHandle) -> R<ToolsStatus> {
+    #[cfg(windows)]
+    {
+        let _ = app;
+        Ok(ToolsStatus { missing: vec![], script: None })
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        // sbin dizinleri normal kullanıcının PATH'inde olmayabilir.
+        let path = {
+            let mut p = path;
+            p.push(":/usr/sbin:/sbin");
+            p
+        };
+        let missing = LINUX_TOOLS.iter().filter(|t| !in_path(t, &path)).map(|t| t.to_string()).collect();
+        let dir = crate::browser::call(&app, |b| b.paths.data_dir.join("tools"))?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let script = dir.join("install-tools.sh");
+        std::fs::write(&script, include_str!("../linux/install-tools.sh")).map_err(|e| e.to_string())?;
+        let _ = std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700));
+        Ok(ToolsStatus { missing, script: Some(script.to_string_lossy().into_owned()) })
+    }
+}
+
 #[derive(Serialize)]
 pub struct KaliStatus {
     /// wsl.exe var ve çalışıyor.
@@ -215,6 +333,7 @@ pub struct KaliStatus {
 }
 
 /// `wsl -l -q` çıktısı UTF-16LE gelir.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn decode_wsl(bytes: &[u8]) -> String {
     if bytes.len() >= 2
         && bytes.len() % 2 == 0
@@ -227,6 +346,7 @@ fn decode_wsl(bytes: &[u8]) -> String {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_distros(bytes: &[u8]) -> Vec<String> {
     decode_wsl(bytes)
         .lines()
@@ -235,6 +355,14 @@ pub fn parse_distros(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Linux: sistemin kendi kabuğu her zaman hazırdır.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn kali_status() -> R<KaliStatus> {
+    Ok(KaliStatus { wsl: true, installed: true, distros: vec![] })
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn kali_status() -> R<KaliStatus> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -253,11 +381,13 @@ pub async fn kali_status() -> R<KaliStatus> {
     .map_err(|e| e.to_string())
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn wslconfig_path() -> Option<std::path::PathBuf> {
     std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join(".wslconfig"))
 }
 
 /// .wslconfig içinde [wsl2] networkingMode=mirrored var mı?
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_mirrored(text: &str) -> bool {
     let mut in_wsl2 = false;
     for line in text.lines().map(str::trim) {
@@ -275,6 +405,7 @@ pub fn is_mirrored(text: &str) -> bool {
 }
 
 /// Diğer ayarlara dokunmadan networkingMode=mirrored yapar.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn with_mirrored(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut in_wsl2 = false;
@@ -312,12 +443,27 @@ pub fn with_mirrored(text: &str) -> String {
     out.join("\r\n") + "\r\n"
 }
 
+/// Linux: kabuk Kuzgun'la aynı makinede; 127.0.0.1 doğrudan erişilir, ayar gerekmez.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn kali_net_status() -> bool {
+    true
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn kali_enable_mirrored() -> R<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub fn kali_net_status() -> bool {
     wslconfig_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| is_mirrored(&t))
 }
 
 /// Kullanıcı onayıyla: .wslconfig'i yedekler, mirrored yapar ve WSL'i yeniden başlatır (açık Kali oturumları kapanır).
+#[cfg(windows)]
 #[tauri::command]
 pub async fn kali_enable_mirrored() -> R<()> {
     tauri::async_runtime::spawn_blocking(|| -> R<()> {
@@ -345,6 +491,7 @@ mod tests {
         assert_eq!(parse_distros(&bytes), vec!["Ubuntu", "kali-linux"]);
     }
 
+    #[cfg(windows)]
     #[test]
     fn conpty_runs_cmd_and_returns_output() {
         let pair =
@@ -406,8 +553,21 @@ mod tests {
     }
 
     #[test]
+    fn finds_programs_in_path() {
+        let dir = std::env::temp_dir().join(format!("kuzgun-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("nmap"), "").unwrap();
+        let path = std::env::join_paths([dir.clone()]).unwrap();
+        assert!(in_path("nmap", &path));
+        assert!(!in_path("sqlmap", &path));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn rejects_unknown_kind() {
         assert!(command_for("bash -c 'rm -rf /'").is_err());
         assert!(command_for("kali").is_ok());
+        #[cfg(not(windows))]
+        assert!(command_for("powershell").is_err(), "Linux'ta Windows kabukları yok");
     }
 }

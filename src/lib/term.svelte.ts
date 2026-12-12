@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { ipc, events } from "./ipc";
+import { isLinux } from "./platform";
 
 export type TermKind = "kali" | "kali-root" | "kali-install" | "powershell" | "cmd";
 
@@ -23,8 +24,9 @@ interface Live {
 }
 
 const TITLES: Record<TermKind, string> = {
-  kali: "kali",
-  "kali-root": "kali (root)",
+  // Linux'ta "kali" terminali sistemin kendi kabuğudur.
+  kali: isLinux ? "kabuk" : "kali",
+  "kali-root": isLinux ? "root" : "kali (root)",
   "kali-install": "kali kurulum",
   powershell: "PowerShell",
   cmd: "cmd",

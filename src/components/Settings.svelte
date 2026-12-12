@@ -7,6 +7,7 @@
   import { app } from "../lib/store.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n.svelte";
+  import { isLinux } from "../lib/platform";
   import { allActions, themeNames } from "../lib/actions";
   import { comboFromEvent, normalizeCombo } from "../lib/keys";
   import logo from "../assets/logo.svg";
@@ -149,7 +150,9 @@
           <input type="color" value={cfg.appearance.accent} oninput={(e) => set("appearance.accent", (e.target as HTMLInputElement).value, 150)} />
         </div>
       </div>
-      {@render choice("appearance.backdrop", cfg.appearance.backdrop, t("settings.backdrop"), [["mica", "Mica"], ["acrylic", "Acrylic"], ["tabbed", "Tabbed"], ["none", t("settings.none")]])}
+      {#if !isLinux}
+        {@render choice("appearance.backdrop", cfg.appearance.backdrop, t("settings.backdrop"), [["mica", "Mica"], ["acrylic", "Acrylic"], ["tabbed", "Tabbed"], ["none", t("settings.none")]])}
+      {/if}
       {@render range("appearance.radius", cfg.appearance.radius, t("settings.radius"), 0, 24)}
       {@render range("appearance.content_radius", cfg.appearance.content_radius, t("settings.content_radius"), 0, 24)}
       {@render range("appearance.font_size", cfg.appearance.font_size, t("settings.font_size"), 11, 18)}

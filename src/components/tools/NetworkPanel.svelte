@@ -4,6 +4,7 @@
   import { app } from "../../lib/store.svelte";
   import { ipc } from "../../lib/ipc";
   import { t } from "../../lib/i18n.svelte";
+  import { isLinux } from "../../lib/platform";
 
   const TYPES = ["all", "Document", "XHR", "Fetch", "Script", "Stylesheet", "Image", "Font", "Media", "WebSocket", "Other"] as const;
 
@@ -72,6 +73,9 @@
   }
 </script>
 
+{#if isLinux}
+  <p class="linux-note">{t("linux.no_cdp")}</p>
+{:else}
 <div class="bar">
   <input class="field" style="flex:1" placeholder={t("tools.net.filter")} bind:value={q} spellcheck="false" />
   <button class="btn" title={tools.paused ? t("tools.net.resume") : t("tools.net.pause")} onclick={() => (tools.paused = !tools.paused)}>
@@ -149,8 +153,14 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
+  .linux-note {
+    padding: 14px;
+    opacity: 0.75;
+    line-height: 1.5;
+  }
   .types {
     gap: 4px;
     padding-top: 4px;

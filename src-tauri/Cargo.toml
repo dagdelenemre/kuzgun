@@ -37,9 +37,9 @@ smoltcp = { version = "0.14", default-features = false, features = ["std", "log"
 rand = "0.10"
 tauri-plugin-updater = "2.14.1"
 portable-pty = "0.9.0"
-winreg = "0.56.0"
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56.0"
 # Tauri/wry ile aynı sürümler: tek kopya derlenir.
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
@@ -55,6 +55,22 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Linux: sekmeler WebKitGTK görünümleridir. Sürümler Tauri/wry'nin kullandıklarıyla aynı (tek kopya derlenir).
+gtk = "0.18"
+glib = "0.18"
+gio = "0.18"
+gdk = "0.18"
+cairo-rs = { version = "0.18", features = ["png"] }
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
+webkit2gtk-sys = "=2.0.2"
+javascriptcore-rs = "=1.1.2"
+libc = "0.2"
+# Yerel veri şifreleme (Windows'ta DPAPI'nin yerine).
+chacha20poly1305 = "0.10"
+# Reklam engelleyici: WebKit içerik engelleyici kurallarına çeviri.
+adblock = { version = "0.13", features = ["content-blocking"] }
 
 [profile.release]
 codegen-units = 1

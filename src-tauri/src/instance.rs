@@ -2,26 +2,59 @@
 //! birbirinin üstüne yazılır, WebView2 ortamları da çakışır. İkinci kopya açık olanı öne getirip çıkar.
 
 use std::path::Path;
+#[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
     CreateMutexW, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
     SetForegroundWindow, ShowWindow,
 };
+#[cfg(windows)]
 use windows::core::{BOOL, HSTRING, PWSTR};
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
 /// Profil klasörüne özgü kısa kimlik (kilit ve adres kanalı adlarında kullanılır).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn profile_hash(data_dir: &Path) -> u64 {
     fnv(&data_dir.to_string_lossy().to_lowercase())
 }
 
 /// Bu profil için kilidi alır. Başka bir kopya tutuyorsa `false`.
+/// Linux: profil klasöründeki kilit dosyası (flock). Süreç bitince çekirdek bırakır.
+#[cfg(not(windows))]
+pub fn acquire(data_dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(data_dir);
+    let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(data_dir.join("kuzgun.lock"))
+    else {
+        return true;
+    };
+    match f.try_lock() {
+        Ok(()) => {
+            // Dosya bilerek açık bırakılır: kilit süreç boyunca tutulur.
+            std::mem::forget(f);
+            true
+        }
+        Err(std::fs::TryLockError::WouldBlock) => false,
+        Err(_) => true,
+    }
+}
+
+/// Linux'ta açık kopya penceresini kendisi öne getirir (adres kanalından gelen istekle).
+#[cfg(not(windows))]
+pub fn allow_foreground() {}
+
+#[cfg(not(windows))]
+pub fn focus_existing() {}
+
+#[cfg(windows)]
 pub fn acquire(data_dir: &Path) -> bool {
     let name = HSTRING::from(format!("Local\\Kuzgun-{:016x}", profile_hash(data_dir)));
     unsafe {
@@ -41,6 +74,7 @@ pub fn acquire(data_dir: &Path) -> bool {
     }
 }
 
+#[cfg(windows)]
 fn exe_of(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -52,6 +86,7 @@ fn exe_of(pid: u32) -> Option<String> {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> BOOL {
     unsafe {
         let me = &*(lp.0 as *const (String, u32));
@@ -71,6 +106,7 @@ unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> BOOL {
     }
 }
 
+#[cfg(windows)]
 /// Açık olan kopyanın kendi penceresini öne getirebilmesine izin verir.
 pub fn allow_foreground() {
     use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
@@ -79,6 +115,7 @@ pub fn allow_foreground() {
     }
 }
 
+#[cfg(windows)]
 /// Aynı programın açık penceresini öne getirir.
 pub fn focus_existing() {
     let Some(exe) = std::env::current_exe().ok().map(|p| p.to_string_lossy().to_lowercase()) else { return };
