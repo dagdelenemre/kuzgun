@@ -6,7 +6,7 @@
   <a href="https://github.com/dagdelenemre/kuzgun/releases/latest"><img src="https://img.shields.io/github/v/release/dagdelenemre/kuzgun?label=s%C3%BCr%C3%BCm" alt="Son sürüm"></a>
   <a href="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml"><img src="https://github.com/dagdelenemre/kuzgun/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MPL--2.0-blue" alt="Lisans: MPL-2.0"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Platform">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux-0078d4" alt="Platform">
   <img src="https://img.shields.io/badge/durum-beta-orange" alt="Durum: beta">
 </p>
 
@@ -37,6 +37,38 @@ Sonraki sürümler uygulama içinden güncellenir (Ayarlar → Genel → Güncel
 > korudu / tanınmayan yayımcı" uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**. Bu bir virüs uyarısı değildir
 > (Defender dosyayı temiz bulur); ayrıntı: [Sorun giderme](docs/KULLANIM.md#20-sorun-giderme). Emin olmak istersen kaynaktan derleyebilirsin.
 
+### Linux (beta)
+Linux sürümü aynı arayüzü ve ağ katmanını **WebKitGTK** motoruyla çalıştırır. Sürüm sayfasında `.deb` (Debian, Ubuntu,
+Kali, Mint), `.rpm` (Fedora, openSUSE) ve her dağıtımda çalışan `.AppImage` bulunur. AppImage sürümü uygulama içinden
+güncellenir; deb/rpm kurulumları güncellenirken yönetici parolası sorulur.
+
+Windows'takiyle aynı olanlar: sekmeler, çalışma alanları, bölünmüş görünüm, alan başına Tor / Anti-DPI / WireGuard / proxy,
+DoH, reklam engelleyici, parmak izi gürültüsü, şifreli yerel veri, istek tekrarlayıcı, kod çözücü, kullanıcı betikleri,
+temalar. Tor modunda saat dilimi UTC'ye, dil `en-US`'ye çekilir; tarayıcı kimliği ve `navigator.platform` Mac'teki
+Safari gibi görünür (motor WebKit olduğu için en tutarlı kalabalık bu). Terminal paneli WSL yerine sistemin kendi kabuğunu açar.
+
+**Araçlar kurulumla gelir:** deb ve rpm paketleri terminal panelindeki araçları (nmap, sqlmap, ffuf, gobuster, nikto,
+hydra, john, hashcat, proxychains…) önerilen paket olarak kurar; dağıtımda bulunmayanlar atlanır, Kali'de hepsi bulunur.
+İstemezsen `apt install --no-install-recommends ./Kuzgun_*.deb`. AppImage ile ya da öneriler kapalı kurulduysa terminal
+paneli eksik araçları gösterir ve **Araçları kur** ile apt / dnf / pacman / zypper'dan kurar.
+
+**Araç paneli:** Ağ (istekler, yanıt başlıkları ve gövdesi), Sertifika ve Depolama (HttpOnly dahil çerezler,
+localStorage / sessionStorage) sekmeleri WebKit'in kendi API'leriyle çalışır. İstek başlıklarını WebKit sonradan eklediği için
+Ağ sekmesinde görünmez. Başlık kuralları bir WebKit web süreci eklentisiyle uygulanır; `Accept-Language` ve
+`Accept-Encoding` yalnızca değiştirilebilir, silinemez.
+
+WebKitGTK'nin sunmadığı için Linux'ta **olmayanlar**: Chrome eklentileri, pencere efektleri (Mica), sekme uyutma (WebKit
+gizli sekmeleri kendisi yavaşlatır; arka plandaki sekmeler süre dolunca bellekten atılır) ve engellenen istek sayacı
+(WebKit engellenen istekleri bildirmez). Görüntülü/sesli arama (WebRTC): bugün hiçbir dağıtımın WebKitGTK paketinde yok;
+WebKitGTK 2.56 ile gelecek. Kuzgun onu doğrudan modda açar, proxy'li modlarda IP sızmasın diye kapalı tutar.
+
+**Tor modunda kimlik** (WebKit olduğu için Mac'teki Safari): tarayıcı kimliği, `navigator.platform`, WebGL ekran kartı
+bilgisi, saat dilimi (UTC) ve dil (`en-US`); blob/data adresli Web Worker'larda da. Yine de Tor Browser düzeyinde değildir:
+yüklü yazı tipleri ve sitenin kendi sunucusundan yüklenen worker'lar Linux'u gösterebilir. Gerçek anonimlik için Tor Browser.
+Geçici alanların çerez ve önbelleği Linux'ta hiç diske yazılmaz.
+Yerel veri şifrelemesinin anahtarı profil klasöründe 0600 izinli bir dosyadadır: başka kullanıcılara karşı korur, disk
+şifrelemesinin yerini tutmaz.
+
 İlk açılışta Kuzgun varsayılan tarayıcın olmak isteyip istemediğini sorar; ayrıntı: [kılavuz §2](docs/KULLANIM.md#2-varsayılan-tarayıcı-yapmak).
 
 **Öne çıkanlar:** dikey/yatay sekmeler · çalışma alanları · bölünmüş görünüm · komut paleti · alan başına Tor / WireGuard /
@@ -63,6 +95,10 @@ pnpm tauri dev      # geliştirme
 `createUpdaterArtifacts` açık olduğu için kurulum paketi imza anahtarıyla üretilir; düz `pnpm tauri build` anahtar
 olmadan hata verir, `scripts/release.ps1` kullan. Anahtar depoda değil: `%USERPROFILE%\.tauri\kuzgun-updater.key`
 (yedekle; kaybolursa kurulu sürümler yeni paketleri kabul etmez). Anahtarsız hızlı derleme: `pnpm tauri build --no-bundle`.
+
+**Linux'ta derleme:** `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config` paketleri,
+ardından `pnpm install && pnpm tauri dev`. Paketler (deb/rpm/AppImage) GitHub Actions'taki "Linux paketleri" iş akışıyla
+Ubuntu 22.04 üzerinde üretilir; güncelleme imzası yerelde atılır (`scripts/release.ps1 -LinuxRun <çalışma no>`).
 
 **Yalıtılmış profil / taşınabilir kullanım:** `KUZGUN_PROFILE_DIR=C:\yol` ayarlanırsa config ve veriler o klasörde tutulur
 (ör. test ya da USB'den kullanım). Aynı profili kullanan ikinci bir Kuzgun açılmaz, var olan pencere öne gelir.
@@ -218,6 +254,12 @@ people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is avail
 - **Customization:** visual settings, `config.toml` with live reload, CSS themes, JS module API, Chrome extensions.
 - **Updates:** signed auto-updates from GitHub Releases.
 
-Build from source: `pnpm install` then `pnpm tauri dev` (Rust 1.92+, Node 22+, pnpm). Contributions are welcome in English
+**Linux (beta):** `.deb`, `.rpm` and `.AppImage` builds run the same UI and network stack on WebKitGTK. The Network,
+Certificate and Storage tools and header rules work through WebKit's own APIs. Not available on Linux because WebKitGTK
+lacks them: Chrome extensions, window effects, tab suspension and the blocked-request counter; WebRTC arrives with
+WebKitGTK 2.56. In Tor mode the timezone is UTC, the language `en-US`, and the user agent, `navigator.platform` and WebGL
+look like Safari on macOS; installed fonts can still reveal Linux, so use Tor Browser for real anonymity.
+
+Build from source: `pnpm install` then `pnpm tauri dev` (Rust 1.92+, Node 22+, pnpm; on Linux also `libwebkit2gtk-4.1-dev`). Contributions are welcome in English
 or Turkish: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 Licensed under the [Mozilla Public License 2.0](LICENSE).

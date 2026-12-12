@@ -6,9 +6,10 @@
 //! bittiğinde çalıştırılır (yeniden giriş/borrow paniklerini önler).
 
 use crate::config::{Config, Paths};
+use crate::rect::RECT;
 use crate::split::{self, Split};
 use crate::store::Store;
-use crate::webview::{self, Popup, View};
+use crate::webview::{self, Env, Host, MainWin, Popup, View};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -17,8 +18,6 @@ use std::sync::mpsc;
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
-use windows::Win32::Foundation::{HWND, RECT};
 
 pub const NEWTAB: &str = "kuzgun:newtab";
 
@@ -224,15 +223,31 @@ struct ClosedTab {
 
 enum EnvSlot {
     Pending(Vec<u64>),
-    Ready(ICoreWebView2Environment),
+    Ready(Env),
+}
+
+/// Bir çalışma alanının tarayıcı ortamı nasıl kurulacak.
+pub struct EnvSpec {
+    /// Alanın yerel proxy portları (doğrudan modda kullanılmaz).
+    pub ports: Vec<u16>,
+    /// Proxy'siz, motorun kendi ağ yığını.
+    pub native: bool,
+    /// Tor modu (Linux'ta kimlik koruması ortamla birlikte kurulur).
+    #[cfg_attr(windows, allow(dead_code))]
+    pub tor: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub block_webrtc_leak: bool,
+    /// Geçici alan (Linux'ta veri hiç diske yazılmaz).
+    #[cfg_attr(windows, allow(dead_code))]
+    pub ephemeral: bool,
 }
 
 pub struct Browser {
     pub app: AppHandle,
     pub paths: Paths,
     pub config: Config,
-    main_hwnd: HWND,
-    host: HWND,
+    main_hwnd: MainWin,
+    host: Host,
     /// İçerik alanı, ana pencerenin istemci alanına göre fiziksel piksel.
     bounds: RECT,
     host_visible: bool,
@@ -251,10 +266,11 @@ pub struct Browser {
     dirty: bool,
     /// Parmak izi gürültüsü için alan başına oturum tohumu.
     fp_seeds: HashMap<String, u32>,
+    #[cfg_attr(not(windows), allow(dead_code))]
     last_blocked_emit: HashMap<u64, Instant>,
     cdp_subs: HashMap<u64, CdpSub>,
-    /// Alan ortamı doğrudan (proxy'siz) mı kuruldu?
-    env_native: HashMap<String, bool>,
+    /// Alan ortamı nasıl kuruldu: (doğrudan mı, Tor kimliğiyle mi, bellek içi mi). Değişirse ortam yeniden kurulur.
+    env_kind: HashMap<String, (bool, bool, bool)>,
     env_retries: HashMap<String, u32>,
     /// Eklentileri profiline kurulmuş çalışma alanları (bu oturumda).
     ext_synced: std::collections::HashSet<String>,
@@ -265,7 +281,7 @@ pub struct Browser {
 }
 
 impl Browser {
-    pub fn new(app: AppHandle, paths: Paths, config: Config, main_hwnd: HWND, host: HWND) -> Self {
+    pub fn new(app: AppHandle, paths: Paths, config: Config, main_hwnd: MainWin, host: Host) -> Self {
         let mut b = Browser {
             app,
             paths,
@@ -289,7 +305,7 @@ impl Browser {
             fp_seeds: HashMap::new(),
             last_blocked_emit: HashMap::new(),
             cdp_subs: HashMap::new(),
-            env_native: HashMap::new(),
+            env_kind: HashMap::new(),
             env_retries: HashMap::new(),
             ext_synced: std::collections::HashSet::new(),
             splits: HashMap::new(),
@@ -327,38 +343,41 @@ impl Browser {
             || (self.mode_of(ws) == crate::net::Mode::Direct && self.config.network.fast_direct)
     }
 
-    /// Ortamı (varsa bekleyen sekmelerle) başlatır; argümanlar alanın moduna göre seçilir.
+    /// Ortamın türü: (doğrudan mı, Tor kimliği ortamda mı, veri bellekte mi).
+    fn env_kind_of(&self, ws: &str) -> (bool, bool, bool) {
+        let tor = webview::TOR_PRIVACY_IN_ENV && self.mode_of(ws) == crate::net::Mode::Tor;
+        let in_memory = webview::EPHEMERAL_IN_ENV && self.is_ephemeral(ws);
+        (self.uses_native(ws), tor, in_memory)
+    }
+
+    /// Ortamı (varsa bekleyen sekmelerle) başlatır; ayarlar alanın moduna göre seçilir.
     fn start_env(&mut self, ws: &str) {
         let ports = match self.ensure_net(ws) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("[kuzgun] yerel proxy açılamadı: {e}");
-                return self
-                    .on_env_ready(ws.to_string(), Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)));
+                return self.on_env_ready(ws.to_string(), Err(webview::env_error("yerel proxy açılamadı")));
             }
         };
-        let native = self.uses_native(ws);
-        let mut args = if native {
-            crate::net::native_args(self.config.privacy.block_webrtc_leak)
-        } else {
-            crate::net::browser_args(&ports, self.config.privacy.block_webrtc_leak)
+        let kind = self.env_kind_of(ws);
+        let spec = EnvSpec {
+            ports,
+            native: kind.0,
+            tor: self.mode_of(ws) == crate::net::Mode::Tor,
+            block_webrtc_leak: self.config.privacy.block_webrtc_leak,
+            ephemeral: self.is_ephemeral(ws),
         };
-        // Teşhis/deneme: ek Chromium argümanları.
-        if let Ok(extra) = std::env::var("KUZGUN_EXTRA_ARGS") {
-            args.push(' ');
-            args.push_str(&extra);
-        }
-        self.env_native.insert(ws.to_string(), native);
+        self.env_kind.insert(ws.to_string(), kind);
         let dir = self.paths.workspace_dir(ws);
         let lang = if self.config.general.language == "en" { "en-US" } else { "tr-TR" };
-        webview::create_environment(&dir, lang, ws.to_string(), &args);
+        webview::create_environment(&dir, lang, ws.to_string(), &spec);
     }
 
-    /// Ortam türü (proxy'li ↔ doğrudan) değiştiyse alanın tarayıcı süreçlerini yeniden kurar.
-    /// Sekmeler kaldıkları adresten yeniden yüklenir.
+    /// Ortam türü (proxy'li ↔ doğrudan; Linux'ta Tor ↔ değil) değiştiyse alanın tarayıcı süreçlerini
+    /// yeniden kurar. Sekmeler kaldıkları adresten yeniden yüklenir.
     fn recycle_env_if_needed(&mut self, ws: &str) {
-        let Some(was_native) = self.env_native.get(ws).copied() else { return };
-        if was_native == self.uses_native(ws) {
+        let Some(was) = self.env_kind.get(ws).copied() else { return };
+        if was == self.env_kind_of(ws) {
             return;
         }
         for t in self.tabs.values_mut().filter(|t| t.info.workspace == ws) {
@@ -368,7 +387,7 @@ impl Browser {
             }
         }
         self.envs.remove(ws);
-        self.env_native.remove(ws);
+        self.env_kind.remove(ws);
         self.ext_synced.remove(ws);
         if self.active_ws == ws {
             if let Some(id) = self.visible_target() {
@@ -471,7 +490,7 @@ impl Browser {
     // ───────────── görünürlük ve yerleşim ─────────────
 
     fn host_rect(&self) -> RECT {
-        if self.fullscreen { webview::client_rect(self.main_hwnd) } else { self.bounds }
+        if self.fullscreen { webview::client_rect(&self.main_hwnd) } else { self.bounds }
     }
 
     fn view_rect(&self) -> RECT {
@@ -486,7 +505,7 @@ impl Browser {
 
     fn apply_host_layout(&self) {
         let radius = if self.fullscreen { 0 } else { self.content_radius_px() };
-        webview::place_host(self.host, self.host_rect(), radius);
+        webview::place_host(&self.host, self.host_rect(), radius);
         for (id, r) in self.pane_rects() {
             if let Some(v) = self.tabs.get(&id).and_then(|t| t.view.as_ref()) {
                 v.set_bounds(r);
@@ -552,7 +571,7 @@ impl Browser {
             && !self.frozen;
         if show_host != self.host_visible {
             self.host_visible = show_host;
-            webview::show_host(self.host, show_host);
+            webview::show_host(&self.host, show_host);
         }
         for id in changed {
             self.emit_tab(id);
@@ -572,7 +591,7 @@ impl Browser {
         match self.envs.get_mut(&ws) {
             Some(EnvSlot::Ready(env)) => {
                 let env = env.clone();
-                webview::create_controller(&env, self.host, id);
+                webview::create_controller(&env, self.host.clone(), id);
             }
             Some(EnvSlot::Pending(list)) => list.push(id),
             None => {
@@ -583,7 +602,7 @@ impl Browser {
         self.emit_tab(id);
     }
 
-    pub fn on_env_ready(&mut self, ws: String, env: windows::core::Result<ICoreWebView2Environment>) {
+    pub fn on_env_ready(&mut self, ws: String, env: Result<Env, webview::Error>) {
         match env {
             Ok(env) => {
                 let waiting = match self.envs.insert(ws.clone(), EnvSlot::Ready(env.clone())) {
@@ -592,7 +611,7 @@ impl Browser {
                 };
                 for id in waiting {
                     if self.tabs.get(&id).map(|t| t.creating).unwrap_or(false) {
-                        webview::create_controller(&env, self.host, id);
+                        webview::create_controller(&env, self.host.clone(), id);
                     }
                 }
             }
@@ -603,7 +622,7 @@ impl Browser {
                     return;
                 }
                 self.env_retries.remove(&ws);
-                eprintln!("[kuzgun] WebView2 ortamı oluşturulamadı ({ws}): {e}");
+                eprintln!("[kuzgun] tarayıcı ortamı oluşturulamadı ({ws}): {e}");
                 if let Some(EnvSlot::Pending(list)) = self.envs.remove(&ws) {
                     for id in list {
                         if let Some(t) = self.tabs.get_mut(&id) {
@@ -638,19 +657,14 @@ impl Browser {
         true
     }
 
-    pub fn on_controller_ready(
-        &mut self,
-        id: u64,
-        controller: windows::core::Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller>,
-    ) {
+    pub fn on_controller_ready(&mut self, id: u64, controller: Result<webview::Controller, webview::Error>) {
         let controller = match controller {
             Ok(c) => c,
             Err(e) => {
-                // 0x8007139F: aynı veri klasöründe eski (farklı argümanlı) tarayıcı süreci henüz kapanmadı —
+                // Aynı veri klasöründe eski (farklı ayarlı) tarayıcı süreci henüz kapanmadı —
                 // mod değişiminden sonra olur. Eski süreç çıkana kadar ortamı yeniden kurmayı dene.
-                const ERROR_INVALID_STATE: i32 = 0x8007139Fu32 as i32;
                 let ws = self.tabs.get(&id).map(|t| t.info.workspace.clone());
-                if let Some(ws) = ws.filter(|_| e.code().0 == ERROR_INVALID_STATE) {
+                if let Some(ws) = ws.filter(|_| webview::is_busy_error(&e)) {
                     match self.envs.get_mut(&ws) {
                         Some(EnvSlot::Pending(list)) => {
                             list.push(id);
@@ -679,9 +693,7 @@ impl Browser {
         }
         let Some(tab) = self.tabs.get_mut(&id) else {
             // Sekme bu sırada kapatıldı.
-            unsafe {
-                let _ = controller.Close();
-            }
+            webview::discard_controller(controller);
             return;
         };
         tab.creating = false;
@@ -691,19 +703,21 @@ impl Browser {
             if let Some(p) = popup {
                 p.complete(None);
             }
+            webview::discard_controller(controller);
             return;
         };
         let env = env.clone();
         let seed = self.fp_seed(&ws);
-        let tor = self.mode_of(&ws) == crate::net::Mode::Tor;
+        // Tor kimliği sekmeye sonradan (CDP ile) mı uygulanacak? Linux'ta ortamla birlikte kurulmuştur.
+        let tor = !webview::TOR_PRIVACY_IN_ENV && self.mode_of(&ws) == crate::net::Mode::Tor;
         let url = self.tabs[&id].info.url.clone();
         match webview::setup(&self.app, id, controller, &env, &ws, &self.config, seed) {
             Ok(view) => {
                 let tab = self.tabs.get_mut(&id).expect("sekme var");
                 let is_popup = popup.is_some();
                 match popup {
-                    // Açılır pencere: WebView2 kendisi gezinir, açan sayfayla bağlantı (window.opener) korunur.
-                    Some(p) => p.complete(Some(&view.core)),
+                    // Açılır pencere: motor kendisi gezinir, açan sayfayla bağlantı (window.opener) korunur.
+                    Some(p) => p.complete(Some(&view)),
                     // Tor: kimlik koruması ilk istekten önce uygulanmalı; gezinme onlardan sonra başlar.
                     None if tor => {}
                     None => view.navigate(&url),
@@ -788,6 +802,7 @@ impl Browser {
     }
 
     /// Engelleyici bir isteği durdurdu. Sayaç kabuğa en fazla saniyede dört kez gönderilir.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn on_blocked(&mut self, id: u64) {
         let Some(t) = self.tabs.get_mut(&id) else { return };
         t.info.blocked += 1;
@@ -844,12 +859,12 @@ impl Browser {
             }
         };
         let info = self.create_tab_inner(Some(url), Some(ws), true);
+        webview::create_popup_controller(&env, self.host.clone(), info.id, &popup);
         if let Some(t) = self.tabs.get_mut(&info.id) {
             t.popup = Some(popup);
             t.creating = true;
             t.info.loading = true;
         }
-        webview::create_controller(&env, self.host, info.id);
         if !background {
             self.activate(info.id);
         }
@@ -958,6 +973,7 @@ impl Browser {
         }
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn on_suspended(&mut self, id: u64, ok: bool) {
         if let Some(t) = self.tabs.get_mut(&id) {
             if ok && t.view.as_ref().map(|v| !v.visible).unwrap_or(false) {
@@ -986,7 +1002,7 @@ impl Browser {
     /// Pencere odak aldığında odak ana pencerede kalırsa kısayollar çalışmaz:
     /// odağı aktif sayfaya (iç sayfaysa kabuğa) aktar. Kullanıcı bir yere tıkladıysa ona dokunma.
     pub fn on_window_focused(&self) {
-        if !webview::has_own_focus(self.main_hwnd) {
+        if !webview::has_own_focus(&self.main_hwnd) {
             return;
         }
         match self.visible_target().and_then(|id| self.tabs.get(&id)).and_then(|t| t.view.as_ref()) {
@@ -1542,6 +1558,10 @@ impl Browser {
 
     /// Alanın modu değişince yüklü sekmelerine Tor kimlik korumasını uygula ya da kaldır.
     fn refresh_tor_privacy(&mut self, ws: &str) {
+        if webview::TOR_PRIVACY_IN_ENV {
+            // Ortam türü değiştiği için alan zaten yeniden kuruldu (recycle_env_if_needed).
+            return;
+        }
         let on = self.mode_of(ws) == crate::net::Mode::Tor;
         let ids: Vec<u64> =
             self.tabs.values().filter(|t| t.info.workspace == ws && t.view.is_some()).map(|t| t.info.id).collect();
@@ -1575,6 +1595,12 @@ impl Browser {
         let _ = self.app.emit("tools-open", serde_json::json!({ "panel": panel, "input": input }));
     }
 
+    /// Sekmenin çalışma alanı.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn workspace_of(&self, id: u64) -> Option<String> {
+        self.tabs.get(&id).map(|t| t.info.workspace.clone())
+    }
+
     pub fn active_workspace(&self) -> String {
         self.active_ws.clone()
     }
@@ -1583,6 +1609,7 @@ impl Browser {
         if let Some(w) = self.workspaces.iter_mut().find(|w| w.id == id) {
             w.ephemeral = eph;
         }
+        self.recycle_env_if_needed(id);
         self.dirty = true;
         let _ = self.app.emit("workspaces-changed", &self.workspaces);
     }
@@ -1792,15 +1819,21 @@ impl Browser {
         };
     }
 
-    /// Kabuk hazır olunca çağrılır: aktif sekmeyi yükler (diğerleri tıklanınca yüklenir).
-    pub fn start(&mut self) {
+    /// Açılışta çağrılır: aktif sekmeyi yükler (diğerleri tıklanınca yüklenir), sonra komut satırından gelen
+    /// adresleri açar. Alanda hiç sekme yoksa ana sayfa yalnızca açılacak adres yoksa açılır: bir bağlantıyla
+    /// başlatılan Kuzgun'da yanında boş bir sekme kalmasın.
+    pub fn start(&mut self, urls: Vec<String>) {
         let ws = self.active_ws.clone();
         match self.active.get(&ws).copied().flatten() {
             Some(id) => self.activate(id),
-            None => {
+            None if urls.is_empty() => {
                 let home = self.config.general.homepage.clone();
                 self.create_tab(Some(home), Some(ws), true, false);
             }
+            None => {}
+        }
+        for u in urls {
+            self.create_tab(Some(u), None, true, false);
         }
     }
 

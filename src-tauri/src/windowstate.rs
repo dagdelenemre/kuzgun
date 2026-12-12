@@ -5,8 +5,11 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, RECT};
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowPlacement, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL, SetWindowPlacement, WINDOWPLACEMENT,
     WPF_RESTORETOMAXIMIZED,
@@ -35,6 +38,7 @@ pub fn load(data_dir: &Path) -> Option<WinState> {
     s.sane().then_some(s)
 }
 
+#[cfg(windows)]
 fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     let mut wp = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
     unsafe { GetWindowPlacement(hwnd, &mut wp) }.ok().map(|_| wp)
@@ -43,6 +47,7 @@ fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
 /// Pencereyi kayıtlı hâliyle gösterir. Kayıt yoksa (ilk açılış) büyütülmüş açar.
 /// Kayıtlı konum hiçbir ekranda değilse (ör. ikinci monitör çıkarıldı) normal konum Windows'a bırakılır.
 /// Dönüş: pencere büyütülmüş mü açıldı.
+#[cfg(windows)]
 pub fn show(hwnd: HWND, saved: Option<WinState>) -> bool {
     let maximized = saved.is_none_or(|s| s.maximized);
     let Some(mut wp) = placement(hwnd) else { return maximized };
@@ -59,7 +64,45 @@ pub fn show(hwnd: HWND, saved: Option<WinState>) -> bool {
     maximized
 }
 
+/// Linux: Tauri'nin pencere işlevleriyle. Wayland'de pencere konumu okunamaz/verilemez; boyut yine hatırlanır.
+#[cfg(not(windows))]
+pub fn show(win: &tauri::Window, saved: Option<WinState>) -> bool {
+    let maximized = saved.is_none_or(|s| s.maximized);
+    if let Some(s) = saved {
+        let _ = win.set_size(tauri::PhysicalSize::new((s.right - s.left) as u32, (s.bottom - s.top) as u32));
+        if s.left != 0 || s.top != 0 {
+            let _ = win.set_position(tauri::PhysicalPosition::new(s.left, s.top));
+        }
+    }
+    maximized
+}
+
+#[cfg(not(windows))]
+pub fn update(data_dir: &Path, win: &tauri::Window) {
+    if win.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let maximized = win.is_maximized().unwrap_or(false);
+    let mut cur = CURRENT.lock().unwrap();
+    let s = if maximized {
+        // Büyütülmüşken "normal" boyut değişmez: son bilinen normal hâli koru.
+        match cur.as_ref() {
+            Some(c) => WinState { maximized: true, ..c.1 },
+            None => WinState { maximized: true, left: 0, top: 0, right: 1280, bottom: 820 },
+        }
+    } else {
+        let (Ok(p), Ok(sz)) = (win.outer_position(), win.outer_size()) else { return };
+        WinState { maximized: false, left: p.x, top: p.y, right: p.x + sz.width as i32, bottom: p.y + sz.height as i32 }
+    };
+    if !s.sane() {
+        return;
+    }
+    let dirty = cur.as_ref().map(|c| c.1) != Some(s) || cur.as_ref().is_some_and(|c| c.2);
+    *cur = Some((data_dir.to_path_buf(), s, dirty));
+}
+
 /// Pencere taşındığında/boyutlandığında çağrılır; diske yazma `flush` ile yapılır.
+#[cfg(windows)]
 pub fn update(data_dir: &Path, hwnd: HWND) {
     let Some(wp) = placement(hwnd) else { return };
     let maximized = if wp.showCmd == SW_SHOWMINIMIZED.0 as u32 {

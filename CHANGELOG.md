@@ -2,6 +2,22 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Eklendi
+- **Linux sürümü (beta):** WebKitGTK motoruyla deb, rpm ve AppImage paketleri. Sekmeler, çalışma alanları, bölünmüş
+  görünüm, alan başına Tor / Anti-DPI / WireGuard / proxy, reklam engelleyici (WebKit içerik engelleyici kuralları),
+  şifreli yerel veri ve terminal paneli (sistemin kendi kabuğu) Linux'ta da çalışır. Tor modunda saat dilimi ve dil
+  motor düzeyinde gizlenir; tarayıcı kimliği ve platform Mac'teki Safari gibi görünür. Chrome eklentileri ve pencere efektleri
+  Linux'ta yoktur.
+- **Linux araç paneli:** Ağ, Sertifika ve Depolama sekmeleri ile başlık kuralları (WebKit web süreci eklentisi).
+- **Linux Tor kimliği:** WebGL ekran kartı ve blob/data Worker'lardaki platform da Mac'teki Safari'yle uyumlu.
+
+### Düzeltildi
+- Parmak izi korumasının değiştirdiği fonksiyonların adı boş kalıyordu (`getParameter.name === ""`); siteler bunu
+  fark edebiliyordu. Ad ve parametre sayısı artık özgünüyle aynı (Windows'ta da).
+- Kuzgun bir bağlantıyla başlatılınca yanında gereksiz bir boş ana sayfa sekmesi açılıyordu.
+
 ## [0.2.5] — 2026-12-11 (beta)
 
 ### Düzeltildi

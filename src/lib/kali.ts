@@ -1,5 +1,6 @@
 // Kali araç menüsü. {url} {host} {domain} hedeften doldurulur ve kabuk için tırnaklanır.
 import { shq } from "./term.svelte";
+import { isLinux } from "./platform";
 
 export interface Tool {
   name: string;
@@ -73,23 +74,31 @@ export const TOOL_GROUPS: ToolGroup[] = [
       { name: "Burp Suite", cmd: "burpsuite >/dev/null 2>&1 &", gui: true, plain: true },
       { name: "ZAP", cmd: "zaproxy >/dev/null 2>&1 &", gui: true, plain: true },
       { name: "Wireshark", cmd: "wireshark >/dev/null 2>&1 &", gui: true, plain: true },
-      { name: "Kali masaüstü", cmd: "kex --win -s", gui: true, plain: true },
+      // Win-KeX yalnızca WSL'de anlamlı.
+      ...(isLinux ? [] : [{ name: "Kali masaüstü", cmd: "kex --win -s", gui: true, plain: true }]),
     ],
   },
 ];
 
 /** Kurulum paketleri (Kali metapaketleri). apt, HTTP_PROXY'yi okuduğu için Kuzgun ağında da çalışır. */
-export const PACKAGES: { name: string; pkg: string }[] = [
-  { name: "default", pkg: "kali-linux-default" },
-  { name: "web", pkg: "kali-tools-web" },
-  { name: "recon", pkg: "kali-tools-information-gathering" },
-  { name: "pass", pkg: "kali-tools-passwords" },
-  { name: "exploit", pkg: "kali-tools-exploitation" },
-  { name: "proxychains", pkg: "proxychains4" },
-  { name: "desktop", pkg: "kali-win-kex" },
-];
+/** Linux'ta araç seti, dağıtımın paket yöneticisini tanıyan betikle kurulur (kali-* paketleri yalnızca Kali'de var). */
+export const LINUX_TOOLS_PKG = "kuzgun-tools";
 
-export function packageCmd(pkg: string): string {
+export const PACKAGES: { name: string; pkg: string }[] = isLinux
+  ? [{ name: "kuzgun", pkg: LINUX_TOOLS_PKG }]
+  : [
+      { name: "default", pkg: "kali-linux-default" },
+      { name: "web", pkg: "kali-tools-web" },
+      { name: "recon", pkg: "kali-tools-information-gathering" },
+      { name: "pass", pkg: "kali-tools-passwords" },
+      { name: "exploit", pkg: "kali-tools-exploitation" },
+      { name: "proxychains", pkg: "proxychains4" },
+      { name: "desktop", pkg: "kali-win-kex" },
+    ];
+
+/** Paketi kuran komut. Linux araç seti için `script` kurulum betiğinin yoludur (tools_status). */
+export function packageCmd(pkg: string, script?: string | null): string {
+  if (pkg === LINUX_TOOLS_PKG) return script ? `sh ${shq(script)}` : "sh install-tools.sh";
   return `sudo -E apt update && sudo -E apt install -y ${pkg}`;
 }
 

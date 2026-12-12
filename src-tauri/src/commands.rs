@@ -2,10 +2,10 @@
 
 use crate::browser::{self, Snapshot, TabInfo, Workspace};
 use crate::config::{self, Config};
+use crate::rect::RECT;
 use crate::store::{Bookmark, HistoryEntry, ImportResult, Store, Suggestion};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
-use windows::Win32::Foundation::RECT;
 
 type R<T> = Result<T, String>;
 

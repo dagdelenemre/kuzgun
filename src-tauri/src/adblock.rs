@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use tauri::AppHandle;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
 const MAX_AGE: Duration = Duration::from_secs(4 * 24 * 3600);
@@ -71,6 +72,12 @@ pub fn start(app: &AppHandle, dir: PathBuf, lists: Vec<String>) {
     if let Ok(bytes) = std::fs::read(&file) {
         install(&bytes);
     }
+    // Linux: WebKit içerik engelleyicisi ayrıca derlenip saklanır; açılışta derlenmiş hâli yüklenir.
+    #[cfg(target_os = "linux")]
+    crate::webview::load_content_filter(&dir.join("webkit"));
+    // Linux: derlenmiş WebKit engelleyicisi yoksa (ilk açılış) listeler bir kez daha işlenir.
+    #[cfg(target_os = "linux")]
+    let fresh = fresh && std::fs::read_dir(dir.join("webkit")).is_ok_and(|mut d| d.next().is_some());
     if !fresh {
         update(app, dir, lists);
     }
@@ -105,23 +112,53 @@ pub fn update(app: &AppHandle, dir: PathBuf, lists: Vec<String>) {
         if texts.is_empty() {
             return;
         }
-        let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let built = tauri::async_runtime::spawn_blocking(move || {
+            #[cfg(target_os = "linux")]
+            let webkit = content_blocking_json(&texts);
+            #[cfg(not(target_os = "linux"))]
+            let webkit: Option<Vec<u8>> = None;
             let mut set = FilterSet::new(false);
             for t in texts {
                 set.add_filter_list(t, ParseOptions::default());
             }
-            Engine::new_with_filter_set(set).serialize()
+            (Engine::new_with_filter_set(set).serialize(), webkit)
         })
         .await;
-        let Ok(bytes) = bytes else { return };
+        let Ok((bytes, webkit)) = built else { return };
         let _ = crate::crypto::write_atomic(&engine_file(&dir), &bytes);
         let _ = app.run_on_main_thread(move || {
             install(&bytes);
+            #[cfg(target_os = "linux")]
+            if let Some(json) = webkit {
+                crate::webview::install_content_filter(&dir.join("webkit"), json);
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = (webkit, dir);
         });
     });
 }
 
+/// WebKit içerik engelleyicilerinde derlenebilecek kural sayısının üst sınırı (WebKit'in kendi sınırı).
+#[cfg(target_os = "linux")]
+const WEBKIT_MAX_RULES: usize = 150_000;
+
+/// Filtre listelerini WebKit içerik engelleyici kurallarına (Safari biçimi JSON) çevirir.
+#[cfg(target_os = "linux")]
+fn content_blocking_json(texts: &[String]) -> Option<Vec<u8>> {
+    let mut set = FilterSet::new(true);
+    for t in texts {
+        set.add_filter_list(t.clone(), ParseOptions::default());
+    }
+    let (mut rules, _unsupported) = set.into_content_blocking().ok()?;
+    if rules.len() > WEBKIT_MAX_RULES {
+        eprintln!("[kuzgun] içerik engelleyici: {} kuraldan ilk {} kullanılıyor", rules.len(), WEBKIT_MAX_RULES);
+        rules.truncate(WEBKIT_MAX_RULES);
+    }
+    serde_json::to_vec(&rules).ok()
+}
+
 /// WebView2 istek bağlamı → adblock istek tipi.
+#[cfg(windows)]
 pub fn request_type(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
     match ctx {
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "document",
@@ -155,6 +192,7 @@ pub fn allowlisted(page_url: &str, allow: &[String]) -> bool {
 }
 
 /// İsteğin engellenmesi gerekiyor mu? Ana sayfa belgesi hiçbir zaman engellenmez.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn should_block(url: &str, page_url: &str, kind: &str) -> bool {
     if kind == "document" || !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("ws")) {
         return false;

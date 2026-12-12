@@ -233,7 +233,6 @@
     </div>
   {/if}
 </div>
-
 <style>
   .fill {
     flex: 1;
