@@ -573,7 +573,10 @@ pub fn setup(
 
         // Parmak izi gürültüsü: her belge (ve çerçeve) oluşturulurken, sayfa betiklerinden önce çalışır.
         if cfg.privacy.fingerprint_noise {
-            let script = FINGERPRINT_JS.replace("__KUZGUN_SEED__", &fp_seed.to_string());
+            // Chromium (WebView2): Windows'taki Chrome/Edge'in genel değerleri.
+            let script = FINGERPRINT_JS
+                .replace("__KUZGUN_SEED__", &fp_seed.to_string())
+                .replace("__KUZGUN_GL__", r#"{"37445":"Google Inc.","37446":"ANGLE (Generic, Direct3D11)"}"#);
             core.AddScriptToExecuteOnDocumentCreated(
                 &HSTRING::from(script),
                 &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),

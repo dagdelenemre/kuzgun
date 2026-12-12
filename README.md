@@ -52,12 +52,20 @@ hydra, john, hashcat, proxychains…) önerilen paket olarak kurar; dağıtımda
 İstemezsen `apt install --no-install-recommends ./Kuzgun_*.deb`. AppImage ile ya da öneriler kapalı kurulduysa terminal
 paneli eksik araçları gösterir ve **Araçları kur** ile apt / dnf / pacman / zypper'dan kurar.
 
-WebKitGTK'nin sunmadığı için Linux'ta **olmayanlar**: Chrome eklentileri, araç panelindeki Ağ ve Depolama sekmeleri
-(Chromium DevTools protokolü), istek başlığı kuralları, pencere efektleri (Mica), sekme uyutma (arka plandaki sekmeler süre
-dolunca bellekten atılır) ve engellenen istek sayacı. Tor modundaki kimlik gizleme Tor Browser düzeyinde değildir:
-Web Worker içindeki `navigator.platform`, yazı tipleri ve WebGL bilgisi Linux'u gösterebilir. Gerçek anonimlik için Tor Browser.
-Görüntülü ve sesli arama (WebRTC), dağıtımın WebKitGTK paketi WebRTC ile derlendiyse ve yalnızca Doğrudan modda çalışır;
-proxy'li modlarda IP sızmasın diye kapalıdır. Geçici alanların çerez ve önbelleği Linux'ta hiç diske yazılmaz.
+**Araç paneli:** Ağ (istekler, yanıt başlıkları ve gövdesi), Sertifika ve Depolama (HttpOnly dahil çerezler,
+localStorage / sessionStorage) sekmeleri WebKit'in kendi API'leriyle çalışır. İstek başlıklarını WebKit sonradan eklediği için
+Ağ sekmesinde görünmez. Başlık kuralları bir WebKit web süreci eklentisiyle uygulanır; `Accept-Language` ve
+`Accept-Encoding` yalnızca değiştirilebilir, silinemez.
+
+WebKitGTK'nin sunmadığı için Linux'ta **olmayanlar**: Chrome eklentileri, pencere efektleri (Mica), sekme uyutma (WebKit
+gizli sekmeleri kendisi yavaşlatır; arka plandaki sekmeler süre dolunca bellekten atılır) ve engellenen istek sayacı
+(WebKit engellenen istekleri bildirmez). Görüntülü/sesli arama (WebRTC): bugün hiçbir dağıtımın WebKitGTK paketinde yok;
+WebKitGTK 2.56 ile gelecek. Kuzgun onu doğrudan modda açar, proxy'li modlarda IP sızmasın diye kapalı tutar.
+
+**Tor modunda kimlik** (WebKit olduğu için Mac'teki Safari): tarayıcı kimliği, `navigator.platform`, WebGL ekran kartı
+bilgisi, saat dilimi (UTC) ve dil (`en-US`); blob/data adresli Web Worker'larda da. Yine de Tor Browser düzeyinde değildir:
+yüklü yazı tipleri ve sitenin kendi sunucusundan yüklenen worker'lar Linux'u gösterebilir. Gerçek anonimlik için Tor Browser.
+Geçici alanların çerez ve önbelleği Linux'ta hiç diske yazılmaz.
 Yerel veri şifrelemesinin anahtarı profil klasöründe 0600 izinli bir dosyadadır: başka kullanıcılara karşı korur, disk
 şifrelemesinin yerini tutmaz.
 
@@ -246,10 +254,11 @@ people, built with Tauri 2 (Rust) on the system WebView2 engine. The UI is avail
 - **Customization:** visual settings, `config.toml` with live reload, CSS themes, JS module API, Chrome extensions.
 - **Updates:** signed auto-updates from GitHub Releases.
 
-**Linux (beta):** `.deb`, `.rpm` and `.AppImage` builds run the same UI and network stack on WebKitGTK. Not available on
-Linux because WebKitGTK lacks them: Chrome extensions, the CDP-based Network/Storage tools, header rules, window effects
-and tab suspension. In Tor mode the timezone is UTC, the language `en-US`, and the user agent and `navigator.platform`
-look like Safari on macOS; Web Workers, fonts and WebGL can still reveal Linux, so use Tor Browser for real anonymity.
+**Linux (beta):** `.deb`, `.rpm` and `.AppImage` builds run the same UI and network stack on WebKitGTK. The Network,
+Certificate and Storage tools and header rules work through WebKit's own APIs. Not available on Linux because WebKitGTK
+lacks them: Chrome extensions, window effects, tab suspension and the blocked-request counter; WebRTC arrives with
+WebKitGTK 2.56. In Tor mode the timezone is UTC, the language `en-US`, and the user agent, `navigator.platform` and WebGL
+look like Safari on macOS; installed fonts can still reveal Linux, so use Tor Browser for real anonymity.
 
 Build from source: `pnpm install` then `pnpm tauri dev` (Rust 1.92+, Node 22+, pnpm; on Linux also `libwebkit2gtk-4.1-dev`). Contributions are welcome in English
 or Turkish: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).

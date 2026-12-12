@@ -24,7 +24,10 @@
   const patch = (proto, name, make) => {
     if (!proto || typeof proto[name] !== "function") return;
     const orig = proto[name];
-    const fn = { [name]: make(orig) }[name];
+    const fn = make(orig);
+    // Ad ve parametre sayısı özgünüyle aynı olsun: boş ad ("") değiştirildiğini ele verirdi.
+    Object.defineProperty(fn, "name", { value: orig.name, configurable: true });
+    Object.defineProperty(fn, "length", { value: orig.length, configurable: true });
     natives.add(fn);
     Object.defineProperty(proto, name, { value: fn, writable: true, configurable: true });
   };
@@ -67,8 +70,8 @@
     return orig.apply(copy || this, args);
   });
 
-  // ── WebGL: ekran kartı modeli yerine genel bir ad ──
-  const GENERIC = { 0x9245: "Google Inc.", 0x9246: "ANGLE (Generic, Direct3D11)" };
+  // ── WebGL: ekran kartı modeli yerine genel bir ad (motora ve moda göre Kuzgun doldurur) ──
+  const GENERIC = __KUZGUN_GL__;
   for (const P of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!P) continue;
     patch(P.prototype, "getParameter", (orig) => function (pname) {

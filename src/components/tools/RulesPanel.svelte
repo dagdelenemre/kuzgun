@@ -58,7 +58,7 @@
 
   <h4>{t("tools.rules.headers")} {#if saved}<span class="muted">✓</span>{/if}</h4>
   <p class="muted note">{t("tools.rules.headers_note")}</p>
-  {#if isLinux}<p class="muted note">{t("linux.no_header_rules")}</p>{/if}
+  {#if isLinux}<p class="muted note">{t("tools.rules.linux_note")}</p>{/if}
   {#each rules as r, i (i)}
     <div class="rule">
       <input type="checkbox" bind:checked={r.enabled} onchange={persist} title={t("tools.rules.enabled")} />

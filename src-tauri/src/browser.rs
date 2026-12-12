@@ -1819,15 +1819,21 @@ impl Browser {
         };
     }
 
-    /// Kabuk hazır olunca çağrılır: aktif sekmeyi yükler (diğerleri tıklanınca yüklenir).
-    pub fn start(&mut self) {
+    /// Açılışta çağrılır: aktif sekmeyi yükler (diğerleri tıklanınca yüklenir), sonra komut satırından gelen
+    /// adresleri açar. Alanda hiç sekme yoksa ana sayfa yalnızca açılacak adres yoksa açılır: bir bağlantıyla
+    /// başlatılan Kuzgun'da yanında boş bir sekme kalmasın.
+    pub fn start(&mut self, urls: Vec<String>) {
         let ws = self.active_ws.clone();
         match self.active.get(&ws).copied().flatten() {
             Some(id) => self.activate(id),
-            None => {
+            None if urls.is_empty() => {
                 let home = self.config.general.homepage.clone();
                 self.create_tab(Some(home), Some(ws), true, false);
             }
+            None => {}
+        }
+        for u in urls {
+            self.create_tab(Some(u), None, true, false);
         }
     }
 

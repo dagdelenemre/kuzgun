@@ -5,6 +5,8 @@ mod config;
 mod crypto;
 #[cfg_attr(not(windows), path = "defaultbrowser_linux.rs")]
 mod defaultbrowser;
+#[cfg(target_os = "linux")]
+mod devtools_gtk;
 mod ext;
 mod instance;
 mod keys;
@@ -216,12 +218,7 @@ pub fn run() {
             app.manage(WatcherHolder(Mutex::new(watcher)));
 
             browser::install(browser::Browser::new(handle.clone(), paths, cfg, hwnd, host));
-            browser::with(|b| {
-                b.start();
-                for u in start_urls {
-                    b.create_tab(Some(u), None, true, false);
-                }
-            });
+            browser::with(|b| b.start(start_urls));
 
             let wh = handle.clone();
             let w2 = win.clone();

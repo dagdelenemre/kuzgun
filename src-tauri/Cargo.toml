@@ -13,6 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Linux web süreci eklentisi (build.rs); Windows derlemesinde kullanılmaz.
+cc = "1"
+pkg-config = "0.3"
 
 [dependencies]
 # "unstable": tek pencerede birden fazla webview (kabuk + katman) için gerekli.
@@ -60,12 +63,13 @@ windows = { version = "0.62", features = [
 # Linux: sekmeler WebKitGTK görünümleridir. Sürümler Tauri/wry'nin kullandıklarıyla aynı (tek kopya derlenir).
 gtk = "0.18"
 glib = "0.18"
-gio = "0.18"
+gio = { version = "0.18", features = ["v2_70"] }
 gdk = "0.18"
 cairo-rs = { version = "0.18", features = ["png"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 webkit2gtk-sys = "=2.0.2"
 javascriptcore-rs = "=1.1.2"
+soup3 = "0.5"
 libc = "0.2"
 # Yerel veri şifreleme (Windows'ta DPAPI'nin yerine).
 chacha20poly1305 = "0.10"

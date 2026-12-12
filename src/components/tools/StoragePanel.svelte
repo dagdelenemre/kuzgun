@@ -5,7 +5,6 @@
   import { app } from "../../lib/store.svelte";
   import { ipc } from "../../lib/ipc";
   import { t } from "../../lib/i18n.svelte";
-  import { isLinux } from "../../lib/platform";
   import { isInternal } from "../../lib/url";
 
   interface Cookie {
@@ -164,9 +163,6 @@
   const fmtExp = (c: Cookie) => (c.session || c.expires <= 0 ? t("tools.st.session") : new Date(c.expires * 1000).toLocaleString());
 </script>
 
-{#if isLinux}
-  <p class="linux-note">{t("linux.no_cdp")}</p>
-{:else}
 <div class="bar">
   <button class="chip" class:on={kind === "cookies"} onclick={() => (kind = "cookies")}>{t("tools.st.cookies")}</button>
   <button class="chip" class:on={kind === "local"} onclick={() => (kind = "local")}>localStorage</button>
@@ -237,14 +233,7 @@
     </div>
   {/if}
 </div>
-{/if}
-
 <style>
-  .linux-note {
-    padding: 14px;
-    opacity: 0.75;
-    line-height: 1.5;
-  }
   .fill {
     flex: 1;
   }

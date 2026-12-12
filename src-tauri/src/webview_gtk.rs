@@ -37,18 +37,37 @@ const FINGERPRINT_JS: &str = include_str!("fingerprint.js");
 /// 10_15_7'de dondurulmuştur; Safari sürümü yeni bir Safari çıktıkça güncellenmeli.
 pub const TOR_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
 
-/// navigator.platform'u kimlikle aynı yapar (WebKitGTK sistemi söyler: "Linux x86_64"). Her çerçevede, sayfa
-/// betiklerinden önce çalışır. Sınır: Web Worker'lara betik enjekte edilemez, oradaki navigator.platform değişmez.
-const TOR_IDENTITY_JS: &str = r#"(() => {
-  const set = (proto, prop, value) => {
-    try {
-      const d = Object.getOwnPropertyDescriptor(proto, prop);
-      if (!d || !d.get) return;
-      Object.defineProperty(proto, prop, { ...d, get: { [d.get.name]() { return value; } }[d.get.name] });
-    } catch (_) {}
-  };
-  set(Navigator.prototype, "platform", "MacIntel");
-})();"#;
+/// Başlık kurallarını uygulayan web süreci eklentisi (linux/webext.c, build.rs derler).
+const WEBEXT_SO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libkuzgun-webext.so"));
+
+/// Eklentiye giden kurallar: a(sbss) = (sunucu, sil mi, ad, değer). Yalnızca etkin ve adı dolu olanlar.
+fn rules_variant() -> glib::Variant {
+    let rules: Vec<(String, bool, String, String)> = crate::tools::rules()
+        .into_iter()
+        .filter(|r| r.enabled && !r.name.trim().is_empty())
+        .map(|r| (r.host, r.action == "remove", r.name.trim().to_string(), r.value))
+        .collect();
+    rules.to_variant()
+}
+
+/// Eklentiyi veri klasörüne yazar (içerik değiştiyse) ve klasörünü döndürür.
+fn ensure_webext(data_dir: &Path) -> Option<std::path::PathBuf> {
+    let dir = data_dir.join("webext");
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = dir.join("libkuzgun-webext.so");
+    if std::fs::read(&file).ok().as_deref() != Some(WEBEXT_SO) {
+        std::fs::write(&file, WEBEXT_SO).ok()?;
+    }
+    Some(dir)
+}
+
+/// Parmak izi gürültüsünde gösterilen ekran kartı (WEBGL_debug_renderer_info). Tor'da kimlikle aynı: Mac'teki Safari.
+const GL_TOR: &str = r#"{"37445":"Apple Inc.","37446":"Apple GPU"}"#;
+/// Normal modda yaygın bir Linux dizüstü ekran kartı (gerçek model gizlenir).
+const GL_LINUX: &str = r#"{"37445":"Intel","37446":"Mesa Intel(R) UHD Graphics 620 (KBL GT2)"}"#;
+
+/// Kimlikle çelişen JavaScript değerlerini düzeltir (platform, WebGL, blob/data Worker'lar). Bkz. tor_identity.js.
+const TOR_IDENTITY_JS: &str = include_str!("tor_identity.js");
 
 // ─────────────────────────────── ortak arayüz ───────────────────────────────
 
@@ -218,6 +237,11 @@ pub fn create_environment(dir: &Path, lang: &str, ws: String, spec: &browser::En
     }
     let ctx = builder.build();
     ctx.set_cache_model(CacheModel::WebBrowser);
+    // Başlık kuralları web sürecindeki eklentide uygulanır. Alan klasörü: <veri>/workspaces/<kimlik>.
+    if let Some(ext) = dir.parent().and_then(Path::parent).and_then(ensure_webext) {
+        ctx.set_web_extensions_directory(&ext.to_string_lossy());
+        ctx.set_web_extensions_initialization_user_data(&rules_variant());
+    }
     ctx.set_preferred_languages(&languages(lang, spec.tor));
     if spec.ephemeral {
         ctx.set_favicon_database_directory(None);
@@ -616,7 +640,9 @@ pub fn setup(
 
     let fp = cfg.privacy.fingerprint_noise.then(|| {
         UserScript::new(
-            &FINGERPRINT_JS.replace("__KUZGUN_SEED__", &fp_seed.to_string()),
+            &FINGERPRINT_JS
+                .replace("__KUZGUN_SEED__", &fp_seed.to_string())
+                .replace("__KUZGUN_GL__", if env.tor { GL_TOR } else { GL_LINUX }),
             UserContentInjectedFrames::AllFrames,
             UserScriptInjectionTime::Start,
             &[],
@@ -626,7 +652,10 @@ pub fn setup(
     let tor = env.tor.then(|| {
         UserScript::new(TOR_IDENTITY_JS, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[])
     });
-    let view = View { web, visible: false, fp, tor };
+    // Araç paneli (Ağ / Sertifika / Depolama): CDP yerine WebKit API'leri.
+    let dt = crate::devtools_gtk::new();
+    crate::devtools_gtk::attach(&web, id, app.clone(), dt.clone());
+    let view = View { web, visible: false, fp, tor, dt };
     view.apply_userscripts(&crate::userscripts::build_scripts());
     view.apply_settings(cfg);
     Ok(view)
@@ -695,10 +724,16 @@ pub struct View {
     fp: Option<UserScript>,
     /// Tor alanında platform gizleme betiği.
     tor: Option<UserScript>,
+    /// Araç paneli durumu (bkz. devtools_gtk.rs).
+    dt: crate::devtools_gtk::Shared,
 }
 
 impl View {
     pub fn apply_settings(&self, cfg: &Config) {
+        // Başlık kuralları değişmiş olabilir: alanın web süreçlerindeki eklentiye bildir.
+        if let Some(ctx) = self.web.context() {
+            ctx.send_message_to_all_extensions(&UserMessage::new("kuzgun-rules", Some(&rules_variant())));
+        }
         if let Some(m) = self.web.website_data_manager() {
             m.set_itp_enabled(cfg.privacy.tracking_prevention != "none");
         }
@@ -790,19 +825,28 @@ impl View {
         WebViewExt::settings(&self.web).and_then(|s| s.user_agent()).map(|u| u.to_string())
     }
 
+    /// Araç panelinin CDP çağrısı: kullandığı yöntemler WebKit API'leriyle karşılanır (devtools_gtk.rs).
     pub fn cdp_call(
         &self,
         method: &str,
-        _params: &str,
+        params: &str,
         done: Box<dyn FnOnce(std::result::Result<String, String>) + Send>,
     ) {
-        let _ = method;
-        done(Err("unsupported_on_linux".into()));
+        crate::devtools_gtk::call(&self.web, &self.dt, method, params, done);
     }
 
-    pub fn cdp_subscribe(&self, _app: &AppHandle, _id: u64, _events: &[String]) {}
+    pub fn cdp_subscribe(&self, app: &AppHandle, id: u64, events: &[String]) {
+        let on = events.iter().any(|e| e.starts_with("Network.") || e.starts_with("Security."));
+        self.dt.set_subscribed(on);
+        if on {
+            // CDP'de Security.enable o anki durumu hemen bildirir.
+            crate::devtools_gtk::emit_security(&self.web, id, app);
+        }
+    }
 
-    pub fn cdp_unsubscribe(&self) {}
+    pub fn cdp_unsubscribe(&self) {
+        self.dt.set_subscribed(false);
+    }
 
     /// Kullanıcı betiklerini yeniler (bir sonraki sayfa yüklemesinde geçerli).
     pub fn apply_userscripts(&self, scripts: &[String]) {
@@ -870,6 +914,7 @@ mod tests {
         assert!(TOR_USER_AGENT.contains("Macintosh") && TOR_USER_AGENT.contains("Safari/605.1.15"));
         assert!(!TOR_USER_AGENT.contains("Linux") && !TOR_USER_AGENT.contains("Chrome"));
         assert!(TOR_IDENTITY_JS.contains("\"MacIntel\""), "platform kimlikteki Mac ile uyuşmalı");
+        assert!(TOR_IDENTITY_JS.contains("Apple GPU"), "WebGL çizicisi Safari'deki gibi olmalı");
     }
 
     #[test]
