@@ -19,6 +19,8 @@ export const ipc = {
   termResize: (id: number, cols: number, rows: number) => invoke<void>("term_resize", { id, cols, rows }),
   termClose: (id: number) => invoke<void>("term_close", { id }),
   kaliStatus: () => invoke<{ wsl: boolean; installed: boolean; distros: string[] }>("kali_status"),
+  /** Linux: eksik terminal araçları ve kurulum betiğinin yolu. */
+  toolsStatus: () => invoke<{ missing: string[]; script: string | null }>("tools_status"),
   config: () => invoke<Config>("get_config"),
   setConfigValue: (path: string, value: unknown) => invoke<void>("config_set", { path, value }),
   openConfigFile: () => invoke<void>("config_open_file"),

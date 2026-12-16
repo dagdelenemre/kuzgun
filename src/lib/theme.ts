@@ -1,5 +1,6 @@
 // Görünüm: config.appearance → CSS değişkenleri + tema CSS'i + kullanıcı CSS'i.
 // Temalar yalnızca CSS değişkenlerini ve isterse herhangi bir seçiciyi ezer.
+import { isLinux } from "./platform";
 import type { Config } from "./types";
 import { ipc } from "./ipc";
 import glass from "../themes/glass.css?raw";
@@ -32,7 +33,7 @@ export async function applyAppearance(cfg: Config) {
   root.style.setProperty("--k-content-margin", `${cfg.layout.content_margin}px`);
   root.dataset.density = a.density;
   root.dataset.animations = String(a.animations);
-  root.dataset.backdrop = a.backdrop;
+  root.dataset.backdrop = isLinux ? "none" : a.backdrop;
   root.dataset.theme = a.theme;
 
   let css = BUILTIN_THEMES[a.theme];
@@ -41,7 +42,7 @@ export async function applyAppearance(cfg: Config) {
   styleEl("k-user-css").textContent = a.custom_css ?? "";
 
   // Pencere arka plan efekti yalnızca kabukta ve değiştiğinde uygulanır.
-  if (root.dataset.view === "shell" && a.backdrop !== lastBackdrop) {
+  if (!isLinux && root.dataset.view === "shell" && a.backdrop !== lastBackdrop) {
     lastBackdrop = a.backdrop;
     ipc.applyBackdrop(a.backdrop).catch(() => {});
   }

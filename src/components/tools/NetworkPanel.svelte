@@ -149,7 +149,6 @@
     </div>
   {/if}
 </div>
-
 <style>
   .types {
     gap: 4px;

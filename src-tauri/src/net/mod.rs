@@ -568,6 +568,7 @@ async fn read_socks5_reply(s: &mut TcpStream) -> Result<(), String> {
 }
 
 /// Alan adlarını portlara dağıtan PAC betiği. Yalnızca localhost doğrudan gider; geri düşme (DIRECT) yoktur.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn pac_script(ports: &[u16]) -> String {
     let list = ports.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",");
     format!(
@@ -581,6 +582,7 @@ pub fn pac_script(ports: &[u16]) -> String {
 }
 
 /// Hızlı doğrudan mod: Chromium'un kendi ağ yığını (QUIC, kendi DNS önbelleği, bağlantı sınırı yok).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn native_args(block_webrtc_leak: bool) -> String {
     if block_webrtc_leak {
         // Proxy yokken yerel ağ adresleri sızmasın; genel IP doğrudan modda zaten görünür.
@@ -591,6 +593,7 @@ pub fn native_args(block_webrtc_leak: bool) -> String {
 }
 
 /// WebView2 ortamına eklenecek Chromium argümanları (proxy'li modlar).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn browser_args(ports: &[u16], block_webrtc_leak: bool) -> String {
     use base64::Engine;
     let proxy = if ports.len() == 1 {

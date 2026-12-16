@@ -45,10 +45,12 @@ pub fn set_rules(rules: Vec<HeaderRule>) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn has_active_rules() -> bool {
     RULES.read().unwrap().iter().any(|r| r.enabled && !r.name.trim().is_empty())
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn host_matches(url: &str, pattern: &str) -> bool {
     let p = pattern.trim().to_ascii_lowercase();
     if p.is_empty() || p == "*" {
@@ -63,6 +65,7 @@ fn host_matches(url: &str, pattern: &str) -> bool {
 }
 
 /// İsteğe uygulanacak değişiklikler: (ad, Some(değer)) = koy, (ad, None) = sil.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn changes_for(url: &str) -> Vec<(String, Option<String>)> {
     RULES
         .read()

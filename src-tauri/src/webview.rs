@@ -36,6 +36,45 @@ const FINGERPRINT_JS: &str = include_str!("fingerprint.js");
 
 type Token = i64;
 
+// ─────────────────────────────── ortak arayüz ───────────────────────────────
+// browser.rs sistemden bağımsızdır; bu adlar Linux'ta (webview_gtk.rs) WebKitGTK karşılıklarıyla tanımlıdır.
+
+pub type Env = ICoreWebView2Environment;
+pub type Controller = ICoreWebView2Controller;
+pub type Error = windows::core::Error;
+/// Sekme görünümlerinin üstünde durduğu içerik penceresi.
+pub type Host = HWND;
+/// Ana uygulama penceresi.
+pub type MainWin = HWND;
+
+/// Tor kimlik koruması ortam kurulurken mi verilir (true), yoksa sekmeye sonradan mı uygulanır (false, CDP)?
+pub const TOR_PRIVACY_IN_ENV: bool = false;
+
+/// Geçici alan ortam kurulurken mi belirlenir (true: verisi bellekte tutulur)? WebView2'de veri klasörü
+/// her zaman diskte; geçici alanın klasörü bir sonraki açılışta silinir.
+pub const EPHEMERAL_IN_ENV: bool = false;
+
+pub fn env_error(msg: &str) -> Error {
+    Error::new(E_FAIL, msg)
+}
+
+/// 0x8007139F: aynı veri klasöründe eski (farklı argümanlı) tarayıcı süreci henüz kapanmadı.
+pub fn is_busy_error(e: &Error) -> bool {
+    e.code().0 == 0x8007139Fu32 as i32
+}
+
+/// Kullanılmayacak (sekmesi kapanmış) kontrolcüyü kapatır.
+pub fn discard_controller(c: Controller) {
+    unsafe {
+        let _ = c.Close();
+    }
+}
+
+/// Açılır pencere için kontrolcü. WebView2'de normal kontrolcüden farkı yoktur: bağlantıyı `Popup::complete` kurar.
+pub fn create_popup_controller(env: &Env, host: Host, id: u64, _popup: &Popup) {
+    create_controller(env, host, id);
+}
+
 // ─────────────────────────────── içerik ana penceresi ───────────────────────────────
 
 unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -81,7 +120,8 @@ pub fn bring_to_top(hwnd: HWND) {
     }
 }
 
-pub fn place_host(host: HWND, r: RECT, radius: i32) {
+pub fn place_host(host: &HWND, r: RECT, radius: i32) {
+    let host = *host;
     let (w, h) = ((r.right - r.left).max(0), (r.bottom - r.top).max(0));
     unsafe {
         let _ = SetWindowPos(host, None, r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -95,18 +135,20 @@ pub fn place_host(host: HWND, r: RECT, radius: i32) {
     }
 }
 
-pub fn show_host(host: HWND, show: bool) {
+pub fn show_host(host: &HWND, show: bool) {
+    let host = *host;
     unsafe {
         let _ = ShowWindow(host, if show { SW_SHOWNA } else { SW_HIDE });
     }
 }
 
 /// Klavye odağı doğrudan bu pencerede mi (hiçbir alt pencerede değil)?
-pub fn has_own_focus(hwnd: HWND) -> bool {
-    unsafe { GetFocus() == hwnd }
+pub fn has_own_focus(hwnd: &HWND) -> bool {
+    unsafe { GetFocus() == *hwnd }
 }
 
-pub fn client_rect(hwnd: HWND) -> RECT {
+pub fn client_rect(hwnd: &HWND) -> RECT {
+    let hwnd = *hwnd;
     let mut r = RECT::default();
     unsafe {
         let _ = GetClientRect(hwnd, &mut r);
@@ -116,7 +158,17 @@ pub fn client_rect(hwnd: HWND) -> RECT {
 
 // ─────────────────────────────── oluşturma ───────────────────────────────
 
-pub fn create_environment(dir: &Path, lang: &str, ws: String, extra_args: &str) {
+pub fn create_environment(dir: &Path, lang: &str, ws: String, spec: &browser::EnvSpec) {
+    let mut extra_args = if spec.native {
+        crate::net::native_args(spec.block_webrtc_leak)
+    } else {
+        crate::net::browser_args(&spec.ports, spec.block_webrtc_leak)
+    };
+    // Teşhis/deneme: ek Chromium argümanları.
+    if let Ok(extra) = std::env::var("KUZGUN_EXTRA_ARGS") {
+        extra_args.push(' ');
+        extra_args.push_str(&extra);
+    }
     let _ = std::fs::create_dir_all(dir);
     let options = CoreWebView2EnvironmentOptions::default();
     unsafe {
@@ -521,7 +573,10 @@ pub fn setup(
 
         // Parmak izi gürültüsü: her belge (ve çerçeve) oluşturulurken, sayfa betiklerinden önce çalışır.
         if cfg.privacy.fingerprint_noise {
-            let script = FINGERPRINT_JS.replace("__KUZGUN_SEED__", &fp_seed.to_string());
+            // Chromium (WebView2): Windows'taki Chrome/Edge'in genel değerleri.
+            let script = FINGERPRINT_JS
+                .replace("__KUZGUN_SEED__", &fp_seed.to_string())
+                .replace("__KUZGUN_GL__", r#"{"37445":"Google Inc.","37446":"ANGLE (Generic, Direct3D11)"}"#);
             core.AddScriptToExecuteOnDocumentCreated(
                 &HSTRING::from(script),
                 &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
@@ -551,12 +606,12 @@ pub struct Popup {
 }
 
 impl Popup {
-    /// `Some(core)`: isteği bu webview ile karşıla. `None`: isteği iptal et (pencere açılmaz).
-    pub fn complete(self, core: Option<&ICoreWebView2>) {
+    /// `Some(view)`: isteği bu görünümle karşıla. `None`: isteği iptal et (pencere açılmaz).
+    pub fn complete(self, view: Option<&View>) {
         unsafe {
-            match core {
-                Some(c) => {
-                    let _ = self.args.SetNewWindow(c);
+            match view {
+                Some(v) => {
+                    let _ = self.args.SetNewWindow(&v.core);
                 }
                 None => {
                     let _ = self.args.SetHandled(true);

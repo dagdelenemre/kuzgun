@@ -13,14 +13,41 @@ pub fn dir(data_dir: &Path) -> PathBuf {
     data_dir.join("logs")
 }
 
-pub fn init(data_dir: &Path) {
+/// Hata çıktısı zaten bir yere gidiyor mu (konsol, yönlendirme)? Öyleyse dokunma (geliştirme, testler).
+#[cfg(windows)]
+fn stderr_in_use() -> bool {
+    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+    let current = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+    current.is_ok_and(|h| !h.is_invalid() && !h.0.is_null())
+}
+
+/// Linux: masaüstünden açılınca hata çıktısı genelde boşa ya da sistem günlüğüne gider; terminaldeyse dokunma.
+#[cfg(not(windows))]
+fn stderr_in_use() -> bool {
+    unsafe { libc::isatty(2) == 1 }
+}
+
+#[cfg(windows)]
+fn redirect_stderr(file: &std::fs::File) {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, SetStdHandle};
+    use windows::Win32::System::Console::{STD_ERROR_HANDLE, SetStdHandle};
+    let h = HANDLE(file.as_raw_handle());
+    unsafe {
+        let _ = SetStdHandle(STD_ERROR_HANDLE, h);
+    }
+}
 
-    // Konsoldan ya da yönlendirilmiş çıktıyla çalışıyorsa (geliştirme, testler) dokunma.
-    let current = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
-    if current.is_ok_and(|h| !h.is_invalid() && !h.0.is_null()) {
+#[cfg(not(windows))]
+fn redirect_stderr(file: &std::fs::File) {
+    use std::os::unix::io::AsRawFd;
+    unsafe {
+        libc::dup2(file.as_raw_fd(), 2);
+    }
+}
+
+pub fn init(data_dir: &Path) {
+    if stderr_in_use() {
         return;
     }
     let d = dir(data_dir);
@@ -34,16 +61,14 @@ pub fn init(data_dir: &Path) {
     let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else { return };
     let _ = writeln!(
         file,
-        "\n=== Kuzgun {} başladı: {} (Windows {}) ===",
+        "\n=== Kuzgun {} başladı: {} ({} {}) ===",
         env!("CARGO_PKG_VERSION"),
         now(),
+        if cfg!(windows) { "Windows" } else { "Linux" },
         std::env::consts::ARCH
     );
     // Dosya tanıtıcısı süreç boyunca açık kalır; eprintln artık buraya yazar.
-    let h = HANDLE(file.as_raw_handle());
-    unsafe {
-        let _ = SetStdHandle(STD_ERROR_HANDLE, h);
-    }
+    redirect_stderr(&file);
     std::mem::forget(file);
 
     let prev = std::panic::take_hook();

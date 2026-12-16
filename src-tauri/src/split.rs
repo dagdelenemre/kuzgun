@@ -1,7 +1,7 @@
 //! Bölünmüş görünüm: aynı çalışma alanında 2–4 sekmenin aynı anda görünmesi.
 
+use crate::rect::RECT;
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::RECT;
 
 pub const MAX_PANES: usize = 4;
 
