@@ -240,6 +240,9 @@ pub struct EnvSpec {
     /// Geçici alan (Linux'ta veri hiç diske yazılmaz).
     #[cfg_attr(windows, allow(dead_code))]
     pub ephemeral: bool,
+    /// Düşük bellek modu (Linux'ta web süreçlerine bellek baskısı sınırı; Windows'ta sekme başına uygulanır).
+    #[cfg_attr(windows, allow(dead_code))]
+    pub low_memory: bool,
 }
 
 pub struct Browser {
@@ -366,6 +369,7 @@ impl Browser {
             tor: self.mode_of(ws) == crate::net::Mode::Tor,
             block_webrtc_leak: self.config.privacy.block_webrtc_leak,
             ephemeral: self.is_ephemeral(ws),
+            low_memory: self.config.performance.low_memory_background,
         };
         self.env_kind.insert(ws.to_string(), kind);
         let dir = self.paths.workspace_dir(ws);

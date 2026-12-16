@@ -62,6 +62,13 @@ gizli sekmeleri kendisi yavaşlatır; arka plandaki sekmeler süre dolunca belle
 (WebKit engellenen istekleri bildirmez). Görüntülü/sesli arama (WebRTC): bugün hiçbir dağıtımın WebKitGTK paketinde yok;
 WebKitGTK 2.56 ile gelecek. Kuzgun onu doğrudan modda açar, proxy'li modlarda IP sızmasın diye kapalı tutar.
 
+**Kaynak kullanımı:** WebKit gizli sekmeleri kendisi yavaşlatır; ölçümde arka plandaki sekmeler toplam %0,3 işlemci
+kullandı (Windows'ta %1,1). Bellekten atma Windows'taki gibi çalışır. WebKit sayfa başına Chromium'dan daha çok bellek
+kullanır: aynı 6 sitede Linux ~1,3-1,5 GB, Windows ~0,7 GB özel bellek. Düşük bellek modunda (`low_memory_background`,
+varsayılan açık) ~340 MB'ı aşan web süreçleri önbelleklerini boşaltır; ağır bir sayfada denemelerin çoğunda bellek ~%28
+azaldı (WebKit temizliği zamanlamaya bağlı yaptığı için her seferinde değil). İlk açılışta ve 4 günde
+bir reklam engelleme listeleri WebKit kurallarına derlenir (~15 sn yoğun işlemci).
+
 **Tor modunda kimlik** (WebKit olduğu için Mac'teki Safari): tarayıcı kimliği, `navigator.platform`, WebGL ekran kartı
 bilgisi, saat dilimi (UTC) ve dil (`en-US`); blob/data adresli Web Worker'larda da. Yine de Tor Browser düzeyinde değildir:
 yüklü yazı tipleri ve sitenin kendi sunucusundan yüklenen worker'lar Linux'u gösterebilir. Gerçek anonimlik için Tor Browser.

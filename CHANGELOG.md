@@ -12,6 +12,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
   Linux'ta yoktur.
 - **Linux araç paneli:** Ağ, Sertifika ve Depolama sekmeleri ile başlık kuralları (WebKit web süreci eklentisi).
 - **Linux Tor kimliği:** WebGL ekran kartı ve blob/data Worker'lardaki platform da Mac'teki Safari'yle uyumlu.
+- **Linux'ta düşük bellek modu:** ~340 MB'ı aşan web süreçleri önbelleklerini boşaltır (ağır sayfada ~%28 daha az
+  bellek); reklam engelleme listeleri derlendikten sonra boşalan bellek sisteme geri verilir.
+
+### Değişti
+- reqwest 0.13 ve toml_edit 0.25'e geçildi: aynı kütüphanelerin ikinci kopyaları ikiliden çıktı.
 
 ### Düzeltildi
 - Parmak izi korumasının değiştirdiği fonksiyonların adı boş kalıyordu (`getParameter.name === ""`); siteler bunu

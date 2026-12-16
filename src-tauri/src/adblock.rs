@@ -132,6 +132,8 @@ pub fn update(app: &AppHandle, dir: PathBuf, lists: Vec<String>) {
             if let Some(json) = webkit {
                 crate::webview::install_content_filter(&dir.join("webkit"), json);
             }
+            #[cfg(target_os = "linux")]
+            crate::webview::release_free_memory();
             #[cfg(not(target_os = "linux"))]
             let _ = (webkit, dir);
         });

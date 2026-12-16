@@ -97,6 +97,9 @@ pub type Host = Rc<HostInner>;
 /// Tor kimlik koruması ortam kurulurken verilir: saat dilimi ve dil WebKitWebContext düzeyindedir.
 pub const TOR_PRIVACY_IN_ENV: bool = true;
 
+/// Düşük bellek modunda web süreci başına bellek baskısı sınırı (MB). Bkz. create_environment.
+const WEB_PROCESS_MEMORY_LIMIT_MB: u32 = 1024;
+
 /// Geçici alanın verisi baştan bellekte tutulur (WebsiteDataManager::new_ephemeral): alan geçici yapılınca
 /// ortamı yeniden kurulur.
 pub const EPHEMERAL_IN_ENV: bool = true;
@@ -232,10 +235,24 @@ pub fn create_environment(dir: &Path, lang: &str, ws: String, spec: &browser::En
     // Sertifika hataları: varsayılan "yükleme başarısız"; izin verilen proxy için tek tek onaylanır.
     manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
     let mut builder = WebContext::builder().website_data_manager(&manager);
+    // Düşük bellek (performance.low_memory_background): WebKitGTK'de arka plan sekmesine bellek hedefi verilemez;
+    // onun yerine web süreçlerine bellek baskısı sınırı konur. ~340 MB'ı aşan süreç önbelleklerini boşaltır, 512 MB'ta
+    // daha sıkı temizler; süreç hiçbir zaman öldürülmez. Ölçüm (github.com): denemelerin çoğunda ~840 → ~600 MB; temizlik
+    // zamanlamaya bağlı, her seferinde olmayabilir. Yoklama aralığı 10 sn'de etkisi belirgin azaldı.
+    if spec.low_memory {
+        let mut mp = MemoryPressureSettings::new();
+        mp.set_memory_limit(WEB_PROCESS_MEMORY_LIMIT_MB);
+        mp.set_conservative_threshold(0.33);
+        mp.set_strict_threshold(0.5);
+        mp.set_kill_threshold(0.0);
+        mp.set_poll_interval(5.0);
+        builder = builder.memory_pressure_settings(&mp);
+    }
     if spec.tor {
         builder = builder.time_zone_override("UTC");
     }
     let ctx = builder.build();
+    // DocumentBrowser da ölçüldü: bellekte fark yaratmadı, geri-ileri gezinmeyi yavaşlatırdı.
     ctx.set_cache_model(CacheModel::WebBrowser);
     // Başlık kuralları web sürecindeki eklentide uygulanır. Alan klasörü: <veri>/workspaces/<kimlik>.
     if let Some(ext) = dir.parent().and_then(Path::parent).and_then(ensure_webext) {
@@ -399,6 +416,14 @@ fn filter_store(dir: &Path) -> *mut ffi::WebKitUserContentFilterStore {
     unsafe { ffi::webkit_user_content_filter_store_new(path.as_ptr()) }
 }
 
+/// glibc, serbest bırakılan büyük bellek bloklarını sisteme hemen geri vermez: liste derlemesinden (yüzlerce MB geçici
+/// veri) sonra süreç gereksiz yere şişkin kalır. Boş belleği iade ettirir.
+pub fn release_free_memory() {
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 fn set_filter(f: Option<Rc<Filter>>) {
     if f.is_none() {
         return;
@@ -406,6 +431,7 @@ fn set_filter(f: Option<Rc<Filter>>) {
     FILTER.with(|c| *c.borrow_mut() = f);
     FILTER_GEN.with(|g| g.set(g.get() + 1));
     browser::post(|b| b.refresh_filters());
+    release_free_memory();
 }
 
 /// Açılışta: daha önce derlenmiş engelleyiciyi yükler (ana iş parçacığında).
