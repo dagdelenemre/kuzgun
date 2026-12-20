@@ -10,6 +10,7 @@
 #
 # Özel imza anahtarı depoda DEĞİLDİR (varsayılan: %USERPROFILE%\.tauri\kuzgun-updater.key).
 # Anahtarı kaybedersen kurulu Kuzgun'lar yeni sürümleri kabul etmez: yedekle, kimseyle paylaşma.
+# Anahtar parolalıysa betikten önce $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD'u ayarla; ayarlanmazsa parolasız sayılır.
 # Çıktı: release\ klasörü (kurulum, .sig, latest.json) — hepsini sürüm sayfasına yükle;
 # config'teki [updates].endpoint latest.json'un adresini göstermeli (örn. .../releases/latest/download/latest.json).
 param(
@@ -26,7 +27,13 @@ $conf = Get-Content "$root\src-tauri\tauri.conf.json" -Raw -Encoding UTF8 | Conv
 $version = $conf.version
 
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $KeyPath -Raw
-if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "" }
+# Parolasız anahtar için parola değişkeni boş ama TANIMLI olmalı; yoksa Tauri "Password:" diye sorar.
+# PowerShell'de $env:X = "" değişkeni sildiğinden boş değer doğrudan Windows API'siyle yazılır.
+if ($null -eq $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+  Add-Type -Namespace KuzgunRelease -Name Env -MemberDefinition `
+    '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool SetEnvironmentVariable(string name, string value);'
+  [void][KuzgunRelease.Env]::SetEnvironmentVariable("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
+}
 try {
   Push-Location $root
   pnpm tauri build
@@ -71,7 +78,7 @@ if ($LinuxRun) {
       $fname = $file.Name -replace ' ', '_'
       Copy-Item $file.FullName "$out\$fname" -Force
       Push-Location $root
-      pnpm tauri signer sign "$out\$fname"
+      pnpm tauri signer sign --app-version $version "$out\$fname"
       $code = $LASTEXITCODE
       Pop-Location
       if ($code -ne 0) { throw "imzalanamadı: $fname" }
