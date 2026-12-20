@@ -5,15 +5,19 @@
   import { ipc } from "../lib/ipc";
   import { app } from "../lib/store.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { isLinux } from "../lib/platform";
   import { isInternal } from "../lib/url";
   import { terms, termPanel, type TermKind } from "../lib/term.svelte";
-  import { TOOL_GROUPS, PACKAGES, packageCmd, parseTarget, fill, commandFor, type Tool } from "../lib/kali";
+  import { TOOL_GROUPS, PACKAGES, LINUX_TOOLS_PKG, packageCmd, parseTarget, fill, commandFor, type Tool } from "../lib/kali";
 
   type Status = { wsl: boolean; installed: boolean; distros: string[] };
   let status = $state<Status | null>(null);
   let mirrored = $state<boolean | null>(null);
   let box = $state<HTMLDivElement>();
   let menu = $state<"new" | "tools" | null>(null);
+  // "Yeni terminal" menüsü sekme şeridinin içinde; şerit yatay kaydırıldığı için (overflow) menü orada kesilir.
+  // Bu yüzden ekrana sabitlenir ve konumu düğmeden hesaplanır.
+  let newMenuPos = $state({ top: 0, left: 0 });
   let query = $state("");
   let pick = $state(0);
   let editing = $state(false);
@@ -22,11 +26,21 @@
   let hint = $state("");
   let searchEl = $state<HTMLInputElement>();
 
+  // Linux: eksik araçlar ve kurulum betiği (kurulumda gelmediyse, ör. AppImage).
+  let tools = $state<{ missing: string[]; script: string | null }>({ missing: [], script: null });
+  let toolsHidden = $state(false);
+
   async function refresh() {
     [status, mirrored] = await Promise.all([
       ipc.kaliStatus().catch(() => ({ wsl: false, installed: false, distros: [] })),
       ipc.kaliNetStatus().catch(() => false),
     ]);
+    if (isLinux) tools = await ipc.toolsStatus().catch(() => ({ missing: [], script: null }));
+  }
+
+  async function installTools() {
+    toolsHidden = true;
+    await runCommand(packageCmd(LINUX_TOOLS_PKG, tools.script));
   }
 
   onMount(() => {
@@ -155,13 +169,13 @@
   });
 
   function preview(i: Item): string {
-    if (i.kind === "pkg") return packageCmd(i.pkg);
+    if (i.kind === "pkg") return packageCmd(i.pkg, tools.script);
     const routed = !!(active?.net ?? termPanel.routed);
     return fill(commandFor(i.tool, routed), target) ?? commandFor(i.tool, routed);
   }
 
   function choose(i: Item) {
-    if (i.kind === "pkg") void runCommand(packageCmd(i.pkg));
+    if (i.kind === "pkg") void runCommand(packageCmd(i.pkg, tools.script));
     else void runTool(i.tool);
   }
 
@@ -227,13 +241,26 @@
         </div>
       {/each}
       <div class="pop-anchor">
-        <button class="ib" title={t("kali.new_terminal")} onclick={() => (menu = menu === "new" ? null : "new")}><Icon name="plus" size={14} /></button>
+        <button
+          class="ib"
+          title={t("kali.new_terminal")}
+          onclick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            newMenuPos = { top: r.bottom + 4, left: r.left };
+            menu = menu === "new" ? null : "new";
+          }}><Icon name="plus" size={14} /></button>
         {#if menu === "new"}
-          <div class="menu">
-            <button disabled={!status?.installed} onclick={() => openKali("kali")}>Kali</button>
-            <button disabled={!status?.installed} onclick={() => openKali("kali-root")}>Kali (root)</button>
-            <button onclick={() => openOther("powershell")}>PowerShell</button>
-            <button onclick={() => openOther("cmd")}>cmd</button>
+          <div class="menu" style:top="{newMenuPos.top}px" style:left="{newMenuPos.left}px">
+            {#if isLinux}
+              <!-- Linux: Kuzgun'un çalıştığı sistemin kendi kabuğu. -->
+              <button onclick={() => openKali("kali")}>{t("kali.shell")}</button>
+              <button onclick={() => openKali("kali-root")}>{t("kali.shell_root")}</button>
+            {:else}
+              <button disabled={!status?.installed} onclick={() => openKali("kali")}>Kali</button>
+              <button disabled={!status?.installed} onclick={() => openKali("kali-root")}>Kali (root)</button>
+              <button onclick={() => openOther("powershell")}>PowerShell</button>
+              <button onclick={() => openOther("cmd")}>cmd</button>
+            {/if}
           </div>
         {/if}
       </div>
@@ -316,6 +343,16 @@
       <div class="row">
         <button class="primary" disabled={busy} onclick={enableMirrored}>{busy ? t("kali.mirror_busy") : t("kali.mirror_ok")}</button>
         <button class="ghost" onclick={() => { confirmMirror = false; termPanel.setRouted(false); }}>{t("kali.cancel")}</button>
+      </div>
+    </div>
+  {/if}
+
+  {#if isLinux && tools.missing.length > 0 && !toolsHidden}
+    <div class="notice">
+      <p>{t("kali.tools_missing", { n: tools.missing.length, list: tools.missing.slice(0, 6).join(", ") + (tools.missing.length > 6 ? "…" : "") })}</p>
+      <div class="row">
+        <button class="primary" onclick={installTools}>{t("kali.tools_install")}</button>
+        <button class="ghost" onclick={() => (toolsHidden = true)}>{t("kali.cancel")}</button>
       </div>
     </div>
   {/if}
@@ -545,9 +582,7 @@
     flex: none;
   }
   .menu {
-    position: absolute;
-    top: 30px;
-    left: 0;
+    position: fixed;
     z-index: 20;
     min-width: 150px;
     padding: 4px;

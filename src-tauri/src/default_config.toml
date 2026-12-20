@@ -70,7 +70,7 @@ show_address_bar = true
 suspend_after_secs = 300
 # Bu süre sonra sekme tamamen bellekten atılır, tıklayınca yeniden yüklenir. 0 = kapalı
 discard_after_secs = 1800
-low_memory_background = true   # arka plandaki sekmelere düşük bellek hedefi uygula
+low_memory_background = true   # arka plandaki sekmelere düşük bellek hedefi uygula (Linux: ~340 MB'ı aşan web süreçleri önbelleğini boşaltır)
 keep_audible_awake = true      # ses çalan sekmeleri uyutma
 
 # Ağ: her çalışma alanının trafiği tarayıcının içindeki yerel proxy'den geçer.

@@ -2,6 +2,36 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; sürüm numaraları [SemVer](https://semver.org/lang/tr/) izler.
 
+## [Yayımlanmadı]
+
+### Eklendi
+- **Linux sürümü (beta):** WebKitGTK motoruyla deb, rpm ve AppImage paketleri. Sekmeler, çalışma alanları, bölünmüş
+  görünüm, alan başına Tor / Anti-DPI / WireGuard / proxy, reklam engelleyici (WebKit içerik engelleyici kuralları),
+  şifreli yerel veri ve terminal paneli (sistemin kendi kabuğu) Linux'ta da çalışır. Tor modunda saat dilimi ve dil
+  motor düzeyinde gizlenir; tarayıcı kimliği ve platform Mac'teki Safari gibi görünür. Chrome eklentileri ve pencere efektleri
+  Linux'ta yoktur.
+- **Linux araç paneli:** Ağ, Sertifika ve Depolama sekmeleri ile başlık kuralları (WebKit web süreci eklentisi).
+- **Linux Tor kimliği:** WebGL ekran kartı ve blob/data Worker'lardaki platform da Mac'teki Safari'yle uyumlu.
+- **Linux'ta düşük bellek modu:** ~340 MB'ı aşan web süreçleri önbelleklerini boşaltır (ağır sayfada ~%28 daha az
+  bellek); reklam engelleme listeleri derlendikten sonra boşalan bellek sisteme geri verilir.
+
+### Değişti
+- reqwest 0.13 ve toml_edit 0.25'e geçildi: aynı kütüphanelerin ikinci kopyaları ikiliden çıktı.
+- Tauri 2.13'e geçildi (`@tauri-apps/api` 2.13 ile aynı sürüm). Linux'ta WebKitGTK bağlamaları da yenilendi
+  (webkit2gtk 3, gtk 0.19, glib 0.22).
+- toml 1.2'ye geçildi; serde, tokio, adblock, rand, Svelte ve Vite güncellendi.
+
+### Düzeltildi
+- Linux: pencere düğmeleri (küçült, büyüt, kapat) boş kutu olarak görünüyordu; artık SVG ile çiziliyor.
+- Linux: arka plan rengi belirtmeyen sayfalar koyu zeminde siyah yazıyla açılıyor, okunmuyordu. Varsayılan zemin
+  artık beyaz (Windows'taki gibi).
+- **WireGuard modu hiç çalışmıyordu** (Windows'ta da): tünel kuruluyor, el sıkışma oluyor ama sayfalar yüklenmiyordu.
+  Bağlantı tünel içinde kurulurken tarayıcıya giden akış erkenden kapatılıyordu. Ayrıca DNS'ten önce IPv6 yanıtı
+  gelince, tünelde IPv6 adresi olmadığı halde ona bağlanılmaya çalışılıyordu.
+- Parmak izi korumasının değiştirdiği fonksiyonların adı boş kalıyordu (`getParameter.name === ""`); siteler bunu
+  fark edebiliyordu. Ad ve parametre sayısı artık özgünüyle aynı (Windows'ta da).
+- Kuzgun bir bağlantıyla başlatılınca yanında gereksiz bir boş ana sayfa sekmesi açılıyordu.
+
 ## [0.2.5] — 2026-12-11 (beta)
 
 ### Düzeltildi

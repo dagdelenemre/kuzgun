@@ -3,7 +3,10 @@ mod browser;
 mod commands;
 mod config;
 mod crypto;
+#[cfg_attr(not(windows), path = "defaultbrowser_linux.rs")]
 mod defaultbrowser;
+#[cfg(target_os = "linux")]
+mod devtools_gtk;
 mod ext;
 mod instance;
 mod keys;
@@ -11,6 +14,8 @@ mod launch;
 mod logfile;
 mod net;
 mod plugins;
+mod rect;
+#[cfg(windows)]
 mod shellicon;
 mod split;
 mod store;
@@ -19,6 +24,8 @@ mod tools;
 mod torprivacy;
 mod updater;
 mod userscripts;
+// Sekme motoru: Windows'ta WebView2, Linux'ta WebKitGTK. İkisi de aynı adları sunar.
+#[cfg_attr(target_os = "linux", path = "webview_gtk.rs")]
 mod webview;
 mod windowstate;
 
@@ -69,6 +76,11 @@ fn start_watcher(app: &tauri::AppHandle, paths: &config::Paths) -> Option<notify
     let scripts_dir2 = scripts_dir.clone();
     let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
+        // Linux (inotify) dosya okunduğunda da olay gönderir: ayarı yeniden okumak yeni bir olay doğurur ve
+        // sonsuz döngüye girer. Yalnızca oluşturma, değiştirme ve silme ilgilendirir.
+        if matches!(ev.kind, notify::EventKind::Access(_)) {
+            return;
+        }
         // Betik klasörü: dosyaları yeniden oku, sekmelere yenilerini ver.
         if ev.paths.iter().any(|p| p.parent() == Some(scripts_dir2.as_path())) {
             userscripts::load(&scripts_dir2);
@@ -108,6 +120,8 @@ pub fn run() {
                 },
             };
             logfile::init(&paths.data_dir);
+            #[cfg(not(windows))]
+            crypto::set_key_dir(paths.data_dir.clone());
             // Windows'tan gelen adresler (varsayılan tarayıcıyken tıklanan bağlantılar, .html dosyaları).
             let start_urls = launch::urls_from_args(std::env::args().skip(1));
             let pipe = launch::pipe_name(&paths.data_dir);
@@ -124,10 +138,18 @@ pub fn run() {
             launch::serve(handle.clone(), pipe);
             if profile.is_none() {
                 defaultbrowser::refresh_if_registered();
+                #[cfg(windows)]
                 shellicon::refresh_on_version_change(&paths.data_dir);
             }
             let (cfg, cfg_err) = config::load(&paths);
             std::fs::create_dir_all(&paths.data_dir)?;
+            // Linux: çerezler, oturum ve geçmiş bu klasörlerde. Ev klasörü başkalarına açık olan dağıtımlarda da
+            // yalnızca kullanıcı okuyabilsin (Windows'ta %LOCALAPPDATA% zaten kullanıcıya özel).
+            #[cfg(unix)]
+            for d in [&paths.data_dir, &paths.config_dir] {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
+            }
             let db = store::open_store(&paths.data_dir, cfg.privacy.encrypt_data)?;
             db.prune_history(cfg.privacy.history_days);
             app.manage(db);
@@ -155,12 +177,16 @@ pub fn run() {
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(560.0, 360.0)
                 .decorations(false)
-                .transparent(true)
+                // Linux'ta pencere efekti (Mica vb.) yok; saydam pencere bileşik masaüstü ister.
+                .transparent(cfg!(windows))
                 .visible(false)
                 .build()?;
             // Kayıtlı yerleşimle göster (ilk açılışta büyütülmüş); büyütülmüşken de normal konum korunur.
-            let main_hwnd = win.hwnd()?;
-            let maximized = windowstate::show(main_hwnd, saved);
+            #[cfg(windows)]
+            let state_handle = win.hwnd()?;
+            #[cfg(not(windows))]
+            let state_handle = &win;
+            let maximized = windowstate::show(state_handle, saved);
             // Pencere Windows'un kendi işleviyle gösterildi; Tauri'ye de bildir. Yoksa Tauri pencereyi hâlâ gizli
             // sanır ve sonraki bir işlemde (ör. küçültülmüşken gelen bağlantıda geri açarken) gerçekten gizler:
             // süreç çalışır ama pencere ne ekranda ne görev çubuğunda olur.
@@ -168,7 +194,7 @@ pub fn run() {
             if maximized {
                 let _ = win.maximize();
             }
-            windowstate::update(&paths.data_dir, main_hwnd);
+            windowstate::update(&paths.data_dir, state_handle);
             let ws_dir = paths.data_dir.clone();
             apply_backdrop(&win, &cfg.appearance.backdrop);
 
@@ -181,34 +207,40 @@ pub fn run() {
             let shell = shell.transparent(true).auto_resize().disable_drag_drop_handler().on_navigation(is_app_url);
             win.add_child(shell, LogicalPosition::new(0.0, 0.0), size)?;
 
-            let hwnd = win.hwnd()?;
-            let host = webview::create_host(hwnd)?;
+            #[cfg(windows)]
+            let (hwnd, host) = {
+                let hwnd = win.hwnd()?;
+                (hwnd, webview::create_host(hwnd)?)
+            };
+            #[cfg(not(windows))]
+            let (hwnd, host) = (win.gtk_window()?, webview::create_host(&win)?);
             let watcher = start_watcher(&handle, &paths);
             app.manage(WatcherHolder(Mutex::new(watcher)));
 
             browser::install(browser::Browser::new(handle.clone(), paths, cfg, hwnd, host));
-            browser::with(|b| {
-                b.start();
-                for u in start_urls {
-                    b.create_tab(Some(u), None, true, false);
-                }
-            });
+            browser::with(|b| b.start(start_urls));
 
             let wh = handle.clone();
             let w2 = win.clone();
             let w3 = win.clone();
             win.on_window_event(move |e| match e {
                 WindowEvent::Moved(_) => {
+                    #[cfg(windows)]
                     if let Ok(h) = w3.hwnd() {
                         windowstate::update(&ws_dir, h);
                     }
+                    #[cfg(not(windows))]
+                    windowstate::update(&ws_dir, &w3);
                     browser::dispatch(&wh, |b| b.on_window_moved())
                 }
                 WindowEvent::Focused(true) => browser::dispatch(&wh, |b| b.on_window_focused()),
                 WindowEvent::Resized(_) => {
+                    #[cfg(windows)]
                     if let Ok(h) = w3.hwnd() {
                         windowstate::update(&ws_dir, h);
                     }
+                    #[cfg(not(windows))]
+                    windowstate::update(&ws_dir, &w3);
                     let min = w2.is_minimized().unwrap_or(false);
                     browser::dispatch(&wh, move |b| b.on_window_resized(min));
                 }
@@ -238,6 +270,7 @@ pub fn run() {
             term::kali_status,
             term::kali_net_status,
             term::kali_enable_mirrored,
+            term::tools_status,
             logfile::open_log_dir,
             defaultbrowser::default_browser_status,
             defaultbrowser::default_browser_make,

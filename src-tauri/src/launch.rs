@@ -29,11 +29,50 @@ fn to_url(a: &str) -> Option<String> {
     None
 }
 
+#[cfg(windows)]
 pub fn pipe_name(data_dir: &Path) -> String {
     format!(r"\\.\pipe\kuzgun-{:016x}", crate::instance::profile_hash(data_dir))
 }
 
+/// Linux: profil klasöründe yerel (Unix) soket. Klasör yalnızca kullanıcınındır.
+#[cfg(not(windows))]
+pub fn pipe_name(data_dir: &Path) -> String {
+    data_dir.join("kuzgun.sock").to_string_lossy().into_owned()
+}
+
+#[cfg(not(windows))]
+pub fn send_to_existing(pipe: &str, urls: &[String]) -> bool {
+    match std::os::unix::net::UnixStream::connect(pipe) {
+        Ok(mut s) => s.write_all((urls.join("\n") + "\n").as_bytes()).is_ok(),
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn serve(app: tauri::AppHandle, pipe: String) {
+    use tokio::io::AsyncReadExt;
+    tauri::async_runtime::spawn(async move {
+        // Kilidi bu süreç tuttuğuna göre eski soket dosyası önceki (çökmüş) bir kopyadan kalmıştır.
+        let _ = std::fs::remove_file(&pipe);
+        let listener = match tokio::net::UnixListener::bind(&pipe) {
+            Ok(l) => l,
+            Err(e) => return eprintln!("[kuzgun] adres kanalı açılamadı: {e}"),
+        };
+        loop {
+            let Ok((client, _)) = listener.accept().await else { continue };
+            let app = app.clone();
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let _ = client.take(64 * 1024).read_to_end(&mut buf).await;
+                let urls = urls_from_args(String::from_utf8_lossy(&buf).lines().map(str::to_string));
+                open_urls(&app, urls);
+            });
+        }
+    });
+}
+
 /// Açık olan kopyaya adresleri gönderir. Başarısızsa false.
+#[cfg(windows)]
 pub fn send_to_existing(pipe: &str, urls: &[String]) -> bool {
     for _ in 0..20 {
         match std::fs::OpenOptions::new().write(true).open(pipe) {
@@ -50,6 +89,7 @@ pub fn send_to_existing(pipe: &str, urls: &[String]) -> bool {
 }
 
 /// Diğer kopyalardan gelen adresleri dinler; her biri yeni sekmede açılır ve pencere öne gelir.
+#[cfg(windows)]
 pub fn serve(app: tauri::AppHandle, pipe: String) {
     use tokio::io::AsyncReadExt;
     use tokio::net::windows::named_pipe::ServerOptions;
@@ -84,6 +124,7 @@ pub fn open_urls(app: &tauri::AppHandle, urls: Vec<String>) {
     if let Some(w) = app.get_window("main") {
         // Sıra önemli: önce görünür yap, sonra simge durumundan çıkar, sonra öne getir.
         // Pencere Tauri'nin haberi olmadan gizlenmişse Tauri'nin show() çağrısı boşa gider: Windows'a doğrudan sor.
+        #[cfg(windows)]
         if let Ok(h) = w.hwnd() {
             use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SW_SHOW, ShowWindow};
             unsafe {
@@ -131,6 +172,23 @@ mod tests {
         assert_eq!(urls.len(), 3);
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn socket_round_trip() {
+        let dir = std::env::temp_dir().join(format!("kuzgun-sock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = pipe_name(&dir);
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        assert!(send_to_existing(&path, &["https://a.example/".into()]));
+        let (mut s, _) = listener.accept().unwrap();
+        let mut got = String::new();
+        std::io::Read::read_to_string(&mut s, &mut got).unwrap();
+        assert_eq!(urls_from_args(got.lines().map(String::from)), vec!["https://a.example/"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
     #[test]
     fn pipe_round_trip() {
         let pipe = format!(r"\\.\pipe\kuzgun-test-{}", std::process::id());
