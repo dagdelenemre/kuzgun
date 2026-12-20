@@ -337,6 +337,9 @@ async fn run(
     let mut sockets = SocketSet::new(vec![]);
     let mut conns: Vec<Conn> = vec![];
     let mut queries: Vec<DnsQ> = vec![];
+    // Tünelde adresi olmayan aileye (çoğunlukla IPv6) bağlanılamaz: DNS yanıtlarından yalnızca kullanılabilirler alınır.
+    let has_v4 = conf.addresses.iter().any(|(ip, _)| ip.is_ipv4());
+    let has_v6 = conf.addresses.iter().any(|(ip, _)| ip.is_ipv6());
     let notify = Arc::new(Notify::new());
     let mut obuf = vec![0u8; 65536];
     let mut rbuf = vec![0u8; 65536];
@@ -489,6 +492,11 @@ async fn run(
                     return false;
                 }
             }
+            // Bağlantı kurulmadan (SynSent) may_recv() false döner: o anda uygulamaya EOF verilmemeli, yoksa köprü
+            // kapanır ve bağlantı kurulunca tarayıcı boş bir akış alır. Bu yüzden yalnızca teslim edilmiş bağlantılara bakılır.
+            if c.reply.is_some() {
+                return true;
+            }
             if let Some(tx) = &c.from_net {
                 while sock.can_recv() {
                     let permit = match tx.try_reserve() {
@@ -519,7 +527,7 @@ async fn run(
             let mut buf = [0u8; 2048];
             while let Ok((n, _)) = sock.recv_slice(&mut buf) {
                 if let Some((ips, _)) = dns::parse_response(&buf[..n]) {
-                    q.ips.extend(ips);
+                    q.ips.extend(ips.into_iter().filter(|i| if i.is_ipv4() { has_v4 } else { has_v6 }));
                 }
                 q.answered += 1;
             }
