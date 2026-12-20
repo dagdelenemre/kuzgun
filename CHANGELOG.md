@@ -17,6 +17,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ### Değişti
 - reqwest 0.13 ve toml_edit 0.25'e geçildi: aynı kütüphanelerin ikinci kopyaları ikiliden çıktı.
+- Tauri 2.13'e geçildi (`@tauri-apps/api` 2.13 ile aynı sürüm). Linux'ta WebKitGTK bağlamaları da yenilendi
+  (webkit2gtk 3, gtk 0.19, glib 0.22).
+- toml 1.2'ye geçildi; serde, tokio, adblock, rand, Svelte ve Vite güncellendi.
 
 ### Düzeltildi
 - Linux: pencere düğmeleri (küçült, büyüt, kapat) boş kutu olarak görünüyordu; artık SVG ile çiziliyor.
