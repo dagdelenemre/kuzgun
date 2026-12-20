@@ -19,6 +19,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 - reqwest 0.13 ve toml_edit 0.25'e geçildi: aynı kütüphanelerin ikinci kopyaları ikiliden çıktı.
 
 ### Düzeltildi
+- Linux: pencere düğmeleri (küçült, büyüt, kapat) boş kutu olarak görünüyordu; artık SVG ile çiziliyor.
+- Linux: arka plan rengi belirtmeyen sayfalar koyu zeminde siyah yazıyla açılıyor, okunmuyordu. Varsayılan zemin
+  artık beyaz (Windows'taki gibi).
 - **WireGuard modu hiç çalışmıyordu** (Windows'ta da): tünel kuruluyor, el sıkışma oluyor ama sayfalar yüklenmiyordu.
   Bağlantı tünel içinde kurulurken tarayıcıya giden akış erkenden kapatılıyordu. Ayrıca DNS'ten önce IPv6 yanıtı
   gelince, tünelde IPv6 adresi olmadığı halde ona bağlanılmaya çalışılıyordu.

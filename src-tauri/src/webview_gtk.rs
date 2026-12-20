@@ -299,7 +299,9 @@ pub fn create_controller(env: &Env, host: Host, id: u64) {
         .user_content_manager(&UserContentManager::new())
         .settings(&new_settings(env))
         .build();
-    view.set_background_color(&gtk::gdk::RGBA::new(0x20 as f64 / 255.0, 0x21 as f64 / 255.0, 0x28 as f64 / 255.0, 1.0));
+    // Arka planını belirtmeyen sayfalar beyaz zemine çizilir (WebView2 ve diğer tarayıcılar gibi); koyu zeminde
+    // siyah metinleri okunmuyordu. Koyu tema isteyen sayfalar `color-scheme` ile kendi zeminlerini koyulaştırır.
+    view.set_background_color(&gtk::gdk::RGBA::WHITE);
     put_in_host(&host, &view);
     glib::idle_add_local_once(move || browser::post(move |b| b.on_controller_ready(id, Ok(view))));
 }
