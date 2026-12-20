@@ -12,14 +12,14 @@ name = "kuzgun_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 # Linux web süreci eklentisi (build.rs); Windows derlemesinde kullanılmaz.
 cc = "1"
 pkg-config = "0.3"
 
 [dependencies]
 # "unstable": tek pencerede birden fazla webview (kabuk + katman) için gerekli.
-tauri = { version = "2", features = ["unstable"] }
+tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -61,15 +61,15 @@ windows = { version = "0.62", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Linux: sekmeler WebKitGTK görünümleridir. Sürümler Tauri/wry'nin kullandıklarıyla aynı (tek kopya derlenir).
-gtk = "0.18"
-glib = "0.18"
-gio = { version = "0.18", features = ["v2_70"] }
-gdk = "0.18"
-cairo-rs = { version = "0.18", features = ["png"] }
-webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
-webkit2gtk-sys = "=2.0.2"
-javascriptcore-rs = "=1.1.2"
-soup3 = "0.5"
+gtk = "0.19"
+glib = "0.22"
+gio = { version = "0.22", features = ["v2_70"] }
+gdk = "0.19"
+cairo-rs = { version = "0.22", features = ["png"] }
+webkit2gtk = { version = "3", features = ["v2_40"] }
+webkit2gtk-sys = "3"
+javascriptcore-rs = "2"
+soup3 = "0.9"
 libc = "0.2"
 # Yerel veri şifreleme (Windows'ta DPAPI'nin yerine).
 chacha20poly1305 = "0.10"
