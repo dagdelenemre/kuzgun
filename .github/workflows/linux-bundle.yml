@@ -40,7 +40,7 @@ jobs:
           workspaces: src-tauri
       - name: Paketle
         run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kuzgun-linux
           if-no-files-found: error
